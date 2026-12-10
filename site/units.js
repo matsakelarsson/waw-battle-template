@@ -52,7 +52,7 @@ export function drawUnits(ctx, placed, m, cam, col, ink, { moveMarks, focus } = 
   const taken = [];
   for (const p of placed) {
     if (p.s.state === 'destroyed') continue;
-    const text = cam.scale > 0.25 ? p.u.name : p.u.short;
+    const text = cam.scale > (cam.w < 600 ? 1 : 0.6) || !p.u.short ? (cam.scale > 0.2 ? p.u.name : '') : p.u.short;
     if (!text) continue;
     const r = Math.max(p.w, p.d) / 2 + 4, x = p.x + r, y = p.y, tw = ctx.measureText(text).width;
     if (taken.some((b) => x < b[2] && x + tw > b[0] && y - 7 < b[3] && y + 7 > b[1])) continue;

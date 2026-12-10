@@ -206,7 +206,8 @@ function readHash() {
 function applyHash({ now = false } = {}) {
   const { t, who } = readHash();
   const v = t == null ? battle.start : t;
-  dial.setValue(v, { animate: !now });
+  // A jump: no spin, so the moment there frames the map at once.
+  dial.setValue(v, { animate: false });
   setTime(v);
   if (who !== followed) follow(who, { now });
 }

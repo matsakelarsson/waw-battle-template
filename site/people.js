@@ -64,7 +64,7 @@ export function drawPeople(ctx, people, m, cam, col, ink, unitsById, followed) {
     ctx.fillStyle = ink(p.side); ctx.font = `600 ${isF ? 8.5 : 7.5}px ${col.body}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(dead ? '†' : initials(p.name), px, py + 0.5);
     if (f?.kind === 'wounded' && m - f.m < 30) { ctx.strokeStyle = ink(p.side); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(px, py, r + 4 + ((m * 4) % 4), 0, Math.PI * 2); ctx.stroke(); }
-    if (isF || cam.scale > 0.18) {
+    if (isF || cam.scale > 0.4) {
       ctx.font = `${isF ? 600 : 500} 12px ${col.body}`; ctx.textAlign = 'left';
       ctx.strokeStyle = col.halo; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeText(p.name, px + r + 4, py);
       ctx.fillStyle = col.ink; ctx.fillText(p.name, px + r + 4, py);
