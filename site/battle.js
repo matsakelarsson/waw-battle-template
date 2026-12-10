@@ -172,7 +172,13 @@ cam.onTap = (pt) => {
   pop.querySelector('.popclose').addEventListener('click', () => { closePop(); draw(); });
   draw();
 };
-canvas.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closePop(); draw(); } });
+// Escape closes a unit's pop-up; with none open, in World at War's overlay, it
+// asks the overlay to close (keys pressed in here do not reach it).
+document.addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape') return;
+  if (!pop.hidden) { closePop(); draw(); return; }
+  if (root.classList.contains('embed') && window.parent !== window) window.parent.postMessage({ type: 'waw-battle-close' }, '*');
+});
 $('zoomIn').addEventListener('click', () => cam.zoomAt(1.6));
 $('zoomOut').addEventListener('click', () => cam.zoomAt(1 / 1.6));
 $('frame').addEventListener('click', () => { cam.byHand = false; follow(null); writeHash(); cam.go(cam.framing([0, 0], battle.view.size)); });
