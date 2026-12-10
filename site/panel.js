@@ -53,7 +53,7 @@ export function renderLegend(battle) {
   const ground = groundKinds.length ? `<h3>The ground</h3><ul class="groundkeys">${groundKinds.map((k) => {
     const text = k === g.default?.kind ? g.default.text : GROUND_KINDS[k].text;
     return `<li><img src="${groundSwatch(k, document.getElementById('mapwrap') || document.documentElement)}" alt=""><span><b>${esc(groundName(k))}</b>${k === g.default?.kind ? ' (most of the field)' : ''}: ${esc(text)}</span></li>`;
-  }).join('')}</ul><p class="keynote">Tap the map for what the ground was at that spot.${battle.terrain.hillshade?.method ? ` ${esc(battle.terrain.hillshade.method)}` : ''}</p>` : '';
+  }).join('')}</ul><p class="keynote">Tap a patch of ground on the map, such as a wood, for what it was; the open field has its key here.${battle.terrain.hillshade?.method ? ` ${esc(battle.terrain.hillshade.method)}` : ''}</p>` : '';
   const w = battle.weather;
   const air = w && (w.text || w.fires?.length) ? `<h3>The air</h3>${w.text ? `<p class="keynote">${esc(w.text)}</p>` : ''}${w.fires.map((f) => `<p class="keynote"><b>${esc(f.name)}</b>${f.text ? `: ${esc(f.text)}` : ''}</p>`).join('')}<p class="keynote">Gun smoke rises wherever a unit is engaged; the cloud button over the map switches smoke and haze off.</p>` : '';
   $('legend').innerHTML = `${ground}${air}<h3>Map key</h3><ul class="keys">${sides}</ul><ul class="keys">${kinds}</ul><ul class="keys">${states}</ul><p class="keynote">Blocks are drawn to scale where the sources give a frontage, and never smaller than can be seen; their heavier edge is their front. Marks above them give their size (X brigade, ||| regiment).</p>`;
@@ -95,8 +95,9 @@ export function groundPop(battle, pt, m, near = 20) {
     const title = built.name || (built.settlement ? `${BUILT[built.kind] || built.kind}, ${built.settlement}` : BUILT[built.kind] || built.kind);
     return `<h3>${esc(title)}</h3>${built.text ? `<p>${esc(built.text)}</p>` : ''}`;
   }
+  // The open field itself (the default ground) has no bubble: the key explains it.
   const g = groundAt(battle.terrain.ground, pt);
-  if (!g) return null;
+  if (!g || g === battle.terrain.ground.default) return null;
   return `<h3>${esc(g.name || groundName(g.kind))}</h3><p>${esc(g.text)}</p>${g.estimate ? '<p class="keynote">Estimated: the sources do not say exactly.</p>' : ''}`;
 }
 
