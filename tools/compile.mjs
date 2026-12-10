@@ -5,6 +5,21 @@
 import { isTime, minutes, projection } from '../site/battle-time.js';
 import { ECHELONS, GROUND_KINDS, INKS, LANDFORM_KINDS, PERSON_EVENTS, TERRAIN_KINDS, TOP_KEYS, UNIT_STATES, UNIT_TYPES } from '../site/lists.js';
 
+/** Chaikin's corner cutting, three times: a smooth curve near the points, through both ends. */
+const SMOOTH = new Set(['road', 'track', 'stream', 'river', 'ditch']);
+function smooth(line) {
+  let pts = line;
+  for (let k = 0; k < 3 && pts.length > 2; k++) {
+    const next = [pts[0]];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const [ax, ay] = pts[i], [bx, by] = pts[i + 1];
+      next.push([ax * 0.75 + bx * 0.25, ay * 0.75 + by * 0.25], [ax * 0.25 + bx * 0.75, ay * 0.25 + by * 0.75]);
+    }
+    next.push(pts[pts.length - 1]);
+    pts = next;
+  }
+  return pts.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+}
 const isLonLat = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
 const ID = /^[a-z0-9][a-z0-9-]*$/;
 
@@ -66,6 +81,8 @@ export function compileBattle(b, { terrain = null } = {}) {
     if (shape === 'area') out.polygons = (f.polygons || [f.polygon]).map((ring, j) => ring.map((p, k) => place(p, `${where} polygon ${j} point ${k}`)));
     else if (shape === 'line') {
       out.lines = (f.lines || [f.line]).map((line, j) => line.map((p, k) => place(p, `${where} line ${j} point ${k}`)));
+      // Roads and waters bend; they are drawn through their points as smooth curves.
+      if (SMOOTH.has(f.kind) && f.smooth !== false) out.lines = out.lines.map(smooth);
       if (f.width_m) out.width = f.width_m;
     } else out.at = place(f.at, where);
     if (f.text) out.text = f.text;
@@ -86,7 +103,7 @@ export function compileBattle(b, { terrain = null } = {}) {
     if (!g.source) warn(`${where}: no source`);
     const polys = g.polygons || (g.polygon ? [g.polygon] : null);
     if (!polys) { err(`${where}: needs polygon or polygons`); return null; }
-    return { kind: g.kind, name: g.name || '', text: g.text || GROUND_KINDS[g.kind].text, estimate: !!g.estimate, polygons: polys.map((ring, j) => ring.map((p, k) => place(p, `${where} polygon ${j} point ${k}`))) };
+    return { kind: g.kind, name: g.name || '', label: g.label ?? (['woods', 'marsh'].includes(g.kind) ? g.name || '' : ''), text: g.text || GROUND_KINDS[g.kind].text, estimate: !!g.estimate, polygons: polys.map((ring, j) => ring.map((p, k) => place(p, `${where} polygon ${j} point ${k}`))) };
   }).filter(Boolean);
   for (const [i, l] of (T.relief?.landforms || []).entries()) if (!LANDFORM_KINDS.includes(l.kind)) err(`terrain.relief.landforms[${i}]: kind must be one of ${LANDFORM_KINDS.join(', ')}`);
 

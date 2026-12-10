@@ -45,9 +45,25 @@ export function housesFor(ring, dense) {
   return out;
 }
 
+// A house standing in a road (the block outlines are rough where a road runs past): left out.
+function onRoad(h, roads) {
+  for (const r of roads) {
+    const clear = (r.width || 12) / 2 + 1.5;
+    for (const line of r.lines) for (let k = 1; k < line.length; k++) {
+      const [x0, y0] = line[k - 1], [x1, y1] = line[k], dx = x1 - x0, dy = y1 - y0, L = dx * dx + dy * dy;
+      for (const [x, y] of h.pts) {
+        const t = L ? Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / L)) : 0;
+        if (Math.hypot(x - x0 - t * dx, y - y0 - t * dy) < clear) return true;
+      }
+    }
+  }
+  return false;
+}
+
 const cache = new WeakMap();
 /** Draw the houses of the town blocks in view. */
 export function drawHouses(ctx, cam, features, col, visible) {
+  const roads = features.filter((f) => f.kind === 'road' && f.lines);
   const counts = new Map();
   for (const f of features) if (f.kind === 'block' && f.settlement) counts.set(f.settlement, (counts.get(f.settlement) || 0) + 1);
   for (const f of features) {
@@ -55,7 +71,7 @@ export function drawHouses(ctx, cam, features, col, visible) {
     const ring = f.polygons[0];
     const [sx, sy] = cam.toScreen(ring[0]);
     if (sx < -400 || sx > cam.w + 400 || sy < -400 || sy > cam.h + 400) continue;
-    if (!cache.has(f)) cache.set(f, f.polygons.flatMap((r) => housesFor(r, (counts.get(f.settlement) || 0) > 12)));
+    if (!cache.has(f)) cache.set(f, f.polygons.flatMap((r) => housesFor(r, (counts.get(f.settlement) || 0) > 12)).filter((h) => !onRoad(h, roads)));
     // The yard ground, then the roofs.
     ctx.beginPath(); ring.forEach((p, i) => { const [x, y] = cam.toScreen(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath();
     ctx.fillStyle = col.yard; ctx.fill();

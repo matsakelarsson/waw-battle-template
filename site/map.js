@@ -130,6 +130,7 @@ export class Camera {
   }
 }
 
+const HIDDEN_LABELS = new Set(['block', 'street', 'square', 'gate', 'church', 'castle', 'moat', 'wall', 'building']);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 let woodsPattern = null, woodsKey = '';
@@ -284,16 +285,19 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
   const blockCount = new Map();
   for (const f of terrain.features) if (f.kind === 'block' && f.settlement) blockCount.set(f.settlement, (blockCount.get(f.settlement) || 0) + 1);
   const labels = [...terrain.features];
+  // Named woods, ponds and wet ground, and the areas given a label (a canal's banks).
+  for (const a of terrain.ground?.areas || []) if (a.label) { const r = a.polygons[0]; labels.push({ kind: a.kind === 'meadow' ? 'stream' : a.kind, name: a.label, label: r[Math.floor(r.length / 4)] }); }
   for (const [name, e] of places) labels.push({ kind: blockCount.get(name) > 12 ? 'town' : 'village', name, label: [e.x / e.n, e.y / e.n] });
   for (const f of labels) {
-    if (!f.name || !visible(f) || f.kind === 'block' || f.kind === 'street' || f.kind === 'square') continue;
+    // Inside towns only the town's name; the rest show when tapped.
+    if (!f.name || !visible(f) || HIDDEN_LABELS.has(f.kind)) continue;
     const big = f.kind === 'town' || f.kind === 'hill' || f.kind === 'river';
     if (!big && cam.scale < 0.12 && f.kind !== 'village') continue;
     let at;
     if (f.label) at = T(f.label);
     else if (f.at) at = T(f.at);
     else if (f.polygons) { const r = f.polygons[0], s = r.reduce((a, p) => [a[0] + p[0], a[1] + p[1]], [0, 0]); at = T([s[0] / r.length, s[1] / r.length]); }
-    else { const l = f.lines[0]; at = T(l[Math.floor(l.length / 2)]); }
+    else { const l = f.lines[0]; at = T(l[Math.floor(l.length * (f.kind === 'road' ? 0.3 : 0.5))]); }   // a road's name out on the open road, not in a town
     if (f.at && f.kind !== 'hill') at = [at[0], at[1] + 12];
     if (at[0] < -50 || at[0] > cam.w + 50 || at[1] < -20 || at[1] > cam.h + 20) continue;
     const italic = f.kind === 'hill' || f.kind === 'stream' || f.kind === 'river' || f.kind === 'woods' || f.kind === 'marsh' || f.kind === 'ditch';
