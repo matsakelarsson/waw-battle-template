@@ -77,8 +77,48 @@ export function drawGround(ctx, cam, ground, col, el) {
     ctx.beginPath();
     for (const ring of a.polygons) ring.forEach((p, i) => { const [x, y] = cam.toScreen(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
     ctx.fillStyle = pattern(ctx, a.kind, cam, el, col.dark); ctx.fill('evenodd');
+    if (a.kind === 'woods') drawTrees(ctx, cam, a);
   }
   return true;
+}
+
+// Woods as a canopy of crowns: on a grid fixed to the ground (so they stay put
+// as the map moves), each crown a little different in place, size and green,
+// lit from the north-west with its shadow to the south-east; the edge darker.
+const CROWN_M = 9;   // metres between trees in a wood
+const GREENS = ['#5f7f4c', '#6c8a55', '#56763f', '#7a9660', '#4f6e3d'];
+const rand = (i, j, k) => { let h = (i * 374761393 + j * 668265263 + k * 1442695041) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+function drawTrees(ctx, cam, area) {
+  const step = Math.max(CROWN_M, 3.2 / cam.scale);   // never closer than about 3 px apart
+  const px = step * cam.scale;
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const ring of area.polygons) for (const [x, y] of ring) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  // Only what is on screen.
+  const [wx0, wy1] = cam.toWorld ? cam.toWorld([0, 0]) : [x0, y1], [wx1, wy0] = cam.toWorld ? cam.toWorld([cam.w, cam.h]) : [x1, y0];
+  x0 = Math.max(x0, wx0 - step); x1 = Math.min(x1, wx1 + step); y0 = Math.max(y0, wy0 - step); y1 = Math.min(y1, wy1 + step);
+  if (x0 > x1 || y0 > y1) return;
+  const trees = [];
+  for (let i = Math.floor(x0 / step); i <= Math.ceil(x1 / step); i++) for (let j = Math.floor(y0 / step); j <= Math.ceil(y1 / step); j++) {
+    const x = (i + rand(i, j, 1) * 0.8) * step, y = (j + rand(i, j, 2) * 0.8) * step;
+    if (!insidePolygons([x, y], area.polygons)) continue;
+    trees.push([x, y, 0.5 + rand(i, j, 3) * 0.35, Math.floor(rand(i, j, 4) * GREENS.length)]);
+  }
+  const r0 = px * 0.62;
+  ctx.save();
+  // Shadows first, then crowns, then their lit sides, so neighbours overlap like a canopy.
+  ctx.fillStyle = 'rgba(35,45,25,0.28)';
+  for (const [x, y, k] of trees) { const [sx, sy] = cam.toScreen([x, y]); ctx.beginPath(); ctx.arc(sx + r0 * 0.3, sy + r0 * 0.35, r0 * (k + 0.45), 0, Math.PI * 2); ctx.fill(); }
+  for (const [x, y, k, g] of trees) { const [sx, sy] = cam.toScreen([x, y]); ctx.fillStyle = GREENS[g]; ctx.beginPath(); ctx.arc(sx, sy, r0 * (k + 0.4), 0, Math.PI * 2); ctx.fill(); }
+  if (px > 6) {
+    ctx.fillStyle = 'rgba(214,230,180,0.35)';
+    for (const [x, y, k] of trees) { const [sx, sy] = cam.toScreen([x, y]); ctx.beginPath(); ctx.arc(sx - r0 * 0.25, sy - r0 * 0.28, r0 * (k + 0.4) * 0.5, 0, Math.PI * 2); ctx.fill(); }
+  }
+  // The edge of the wood.
+  ctx.strokeStyle = 'rgba(60,80,45,0.55)'; ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (const ring of area.polygons) ring.forEach((p, i) => { const [x, y] = cam.toScreen(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+  ctx.closePath(); ctx.stroke();
+  ctx.restore();
 }
 
 const insideRing = ([x, y], ring) => {

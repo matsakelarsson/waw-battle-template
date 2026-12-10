@@ -145,14 +145,15 @@ function drawHill(ctx, pts, w, col) {
     ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   };
   ctx.save();
-  const a = Math.min(0.16, 1.1 / crest.length + 0.05);
+  // Faint: a hill of a few metres; the shading only hints at it.
+  const a = Math.min(0.09, 0.6 / crest.length + 0.03);
   for (const [x, y] of crest) blob(x + w * 0.14, y + w * 0.14, w * 0.5, '110,80,45', a);
-  for (const [x, y] of crest) blob(x - w * 0.1, y - w * 0.1, w * 0.38, '255,252,238', a * 2.2);
+  for (const [x, y] of crest) blob(x - w * 0.1, y - w * 0.1, w * 0.36, '255,252,238', a * 1.8);
   // Form lines: the outline of the crest widened, twice.
   ctx.strokeStyle = col.contour; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
-  for (const k of [0.28, 0.5]) {
+  for (const k of [0.25, 0.45]) {
     const ring = outline(crest, w * k);
-    ctx.globalAlpha = k < 0.4 ? 1 : 0.7;
+    ctx.globalAlpha = k < 0.4 ? 0.6 : 0.35;
     ctx.beginPath(); ring.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.stroke();
   }
   ctx.restore();
@@ -408,6 +409,7 @@ export class TerrainLayer {
       g.setTransform(dpr, 0, 0, dpr, 0, 0);
       const c = { w: W, h: H, scale: cam.scale, cx: cam.cx, cy: cam.cy };
       c.toScreen = ([x, y]) => [W / 2 + (x - c.cx) * c.scale, H / 2 - (y - c.cy) * c.scale];
+      c.toWorld = ([sx, sy]) => [c.cx + (sx - W / 2) / c.scale, c.cy - (sy - H / 2) / c.scale];
       drawTerrain(g, c, terrain, m, col, hillshade, el);
       this.key = key; this.view = { cx: cam.cx, cy: cam.cy, scale: cam.scale }; this.drawnAt = now;
     };

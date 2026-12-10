@@ -37,7 +37,7 @@ export const ECHELONS = {
 export const UNIT_STATES = ['formed', 'moving', 'engaged', 'routed', 'destroyed'];
 
 /** What can happen to a person. */
-export const PERSON_EVENTS = ['wounded', 'killed', 'captured', 'command', 'arrives', 'leaves'];
+export const PERSON_EVENTS = ['wounded', 'killed', 'captured', 'command', 'arrives', 'leaves', 'action'];
 
 /**
  * Period features drawn over the ground, by kind: the shapes each may take

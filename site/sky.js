@@ -8,8 +8,9 @@ import { trackAt } from './battle-time.js';
 
 const FIRING = { infantry: 1, musketeers: 1, pike: 0.4, dragoons: 0.7, cavalry: 0.25, artillery: 2.4, ship: 2, armour: 1 };
 const STEP = 2;          // minutes between puffs
-const LIFE = 40;         // minutes a puff of gun smoke lasts
-const FIRE_LIFE = 70;    // and a puff from a fire
+const LIFE = 55;         // minutes a puff of gun smoke lasts
+const FIRE_LIFE = 90;    // and a puff from a fire
+const PALL = 90;         // minutes the pall over long fighting lingers
 
 // A soft round puff, drawn once per colour.
 const sprites = new Map();
@@ -91,13 +92,31 @@ function paintSmoke(ctx, cam, battle, m, col, LOW) {
     for (let t = Math.ceil(t0 / STEP) * STEP; t <= m; t += STEP) {
       if (f.until != null && t > f.until) break;
       const age = m - t;
-      for (let k = 0; k < 4; k++) {
+      for (let k = 0; k < 6; k++) {
         const a = hash(n + 11, t, k) * Math.PI * 2, rr = Math.sqrt(hash(n + 13, t, k)) * f.radius;
         const spread = 1 + age * 0.04;
         const x = f.at[0] + Math.sin(a) * rr * spread + dx * age + (hash(n, t, k + 9) - 0.5) * age * 4;
         const y = f.at[1] + Math.cos(a) * rr * spread + dy * age + (hash(n, t, k + 7) - 0.5) * age * 4;
-        put(dark, x, y, 30 + age * 4.5, 0.22 * (1 - age / FIRE_LIFE) ** 1.3 * Math.min(1, (m - f.from) / 10 + 0.3));
+        put(dark, x, y, 35 + age * 5, 0.26 * (1 - age / FIRE_LIFE) ** 1.3 * Math.min(1, (m - f.from) / 10 + 0.3));
       }
+    }
+  }
+  // The pall: where fighting has gone on a while, wide faint clouds that build
+  // up and linger, the 'fog' the eyewitnesses saw (one every 10 minutes engaged).
+  for (const u of battle.units) {
+    const fire = FIRING[u.type];
+    if (!fire || fire < 0.5) continue;
+    const sp = engagedSpans(u);
+    if (!sp.some(([a, b]) => a <= m && b > m - PALL)) continue;
+    const id = idNum(u.id);
+    for (let t = Math.ceil((m - PALL) / 10) * 10; t <= m; t += 10) {
+      if (!sp.some(([a, b]) => a <= t && t < b)) continue;
+      const st = trackAt(u.track, t);
+      if (!st) continue;
+      const age = m - t, f = (st.facing * Math.PI) / 180;
+      const x = st.at[0] + Math.sin(f) * 60 + dx * age + (hash(id, t, 31) - 0.5) * 140;
+      const y = st.at[1] + Math.cos(f) * 60 + dy * age + (hash(id, t, 32) - 0.5) * 140;
+      put(gun, x, y, 130 + age * 2 + (st.frontage || 100) * 0.4, 0.13 * Math.min(1.2, fire) * (1 - age / PALL) * Math.min(1, age / 8 + 0.2));
     }
   }
   // Gun smoke: puffs along the front of every unit that fires, while engaged,
@@ -117,14 +136,14 @@ function paintSmoke(ctx, cam, battle, m, col, LOW) {
       // stronger, so the cloud looks the same for far less painting.
       const old = age > 12;
       if (old && (t / STEP) % 2) continue;
-      const all = Math.max(1, Math.round((front / 60) * Math.min(fire, 1.5))), n = old ? Math.ceil(all / 2) : all, boost = old ? 1.7 : 1;
+      const all = Math.max(1, Math.round((front / 45) * Math.min(fire, 1.5))), n = old ? Math.ceil(all / 2) : all, boost = old ? 1.7 : 1;
       const f = (st.facing * Math.PI) / 180, fx = Math.sin(f), fy = Math.cos(f), ax = Math.cos(f), ay = -Math.sin(f);
       for (let k = 0; k < n; k++) {
         const side = (hash(id, t, k) - 0.5) * front, ahead = (st.depth || 30) / 2 + 6 + hash(id, t, k + 5) * 14;
         const x = st.at[0] + ax * side + fx * ahead + dx * age + (hash(id, t, k + 2) - 0.5) * age * 3;
         const y = st.at[1] + ay * side + fy * ahead + dy * age + (hash(id, t, k + 3) - 0.5) * age * 3;
         const r = ((u.type === 'artillery' ? 22 : 11) + age * (u.type === 'artillery' ? 3.2 : 2.2)) * (old ? 1.12 : 1);
-        put(gun, x, y, r, 0.36 * boost * Math.min(1.3, fire) * (1 - age / LIFE) ** 1.6 * Math.min(1, 0.4 + age));
+        put(gun, x, y, r, 0.44 * boost * Math.min(1.3, fire) * (1 - age / LIFE) ** 1.6 * Math.min(1, 0.4 + age));
       }
     }
   }
