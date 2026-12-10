@@ -9,7 +9,8 @@ import { WAW } from './lists.js';
 import { Camera, drawTerrain, mapColors, scaleBar } from './map.js';
 import { drawUnits, placeUnits, unitAt } from './units.js';
 import { drawPeople, personAt, personAtScreen } from './people.js';
-import { momentAt, renderEvents, renderLegend, renderMoment, renderNotes, renderPeople, unitPop } from './panel.js';
+import { groundPop, momentAt, renderEvents, renderLegend, renderMoment, renderNotes, renderPeople, unitPop } from './panel.js';
+import { clearGroundCache } from './ground.js';
 
 // The shared files come from World at War; on a local server, from a local
 // World at War build when one is running on port 8000 (tools/serve.mjs says so).
@@ -52,15 +53,9 @@ if (battle.terrain.hillshade) {
 }
 
 function draw() {
-  if (followed) {
-    const p = battle.people.find((q) => q.id === followed), s = p && personAt(p, m, unitsById);
-    if (s && !cam.dragging) {
-      const [sx, sy] = cam.toScreen(s.at);
-      if (sx < cam.w * 0.3 || sx > cam.w * 0.7 || sy < cam.h * 0.3 || sy > cam.h * 0.7) cam.follow(s.at);
-    }
-  }
+  cam.keepLocked();   // the person followed stays at the centre
   ctx.clearRect(0, 0, cam.w, cam.h);
-  drawTerrain(ctx, cam, battle.terrain, m, col, hillshade);
+  drawTerrain(ctx, cam, battle.terrain, m, col, hillshade, root);
   placedUnits = placeUnits(battle.units, m, cam);
   drawUnits(ctx, placedUnits, m, cam, col, ink, { moveMarks, focus });
   placedPeople = drawPeople(ctx, battle.people, m, cam, col, ink, unitsById, followed);
@@ -141,11 +136,11 @@ function follow(id, { now = false } = {}) {
   renderPeople(battle, followed, (next) => { follow(next); writeHash(); });
   renderEvents(battle, followed, m);
   if (followed) {
+    // Where they are at the time shown (before they come on the field, where they first appear).
     const p = battle.people.find((q) => q.id === followed);
-    const s = personAt(p, Math.max(m, p.track[0].m), unitsById);
-    if (s) cam.go({ cx: s.at[0], cy: s.at[1], scale: Math.max(cam.scale, 0.28) }, now);
+    cam.follow(() => personAt(p, Math.max(m, p.track[0].m), unitsById)?.at, Math.max(cam.scale, 0.28), now);
     cam.byHand = true;
-  }
+  } else cam.unfollow();
   draw();
 }
 $('events').addEventListener('click', (e) => {
@@ -155,16 +150,24 @@ $('events').addEventListener('click', (e) => {
   dial.setValue(v); setTime(v); writeHash();
 });
 
-// The map: tap a unit for its pop-up, tap a person to follow them.
+// Dragging the map lets go of the person followed.
+cam.onUnlock = () => { follow(null); writeHash(); };
+
+// The map: tap a unit for its pop-up, tap a person to follow them, tap the
+// ground to see what it was.
 const pop = $('pop');
 function closePop() { if (!pop.hidden) { pop.hidden = true; focus = null; } }
 cam.onTap = (pt) => {
   const person = personAtScreen(placedPeople, pt);
   if (person) { follow(person.p.id === followed ? null : person.p.id); writeHash(); return; }
   const u = unitAt(placedUnits, pt);
-  if (!u) { closePop(); draw(); return; }
-  focus = u.u.id;
-  pop.innerHTML = `${unitPop(battle, u)}<button type="button" class="popclose" aria-label="Close">×</button>`;
+  let html;
+  if (u) { focus = u.u.id; html = unitPop(battle, u); } else {
+    focus = null;
+    html = groundPop(battle, cam.toWorld(pt), m);
+    if (!html) { closePop(); draw(); return; }
+  }
+  pop.innerHTML = `${html}<button type="button" class="popclose" aria-label="Close">×</button>`;
   pop.hidden = false;
   const r = canvas.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
   pop.style.left = `${Math.max(6, Math.min(r.width - pw - 6, pt[0] + 14))}px`;
@@ -191,7 +194,7 @@ themeBtn.addEventListener('click', () => {
   root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
   const url = new URL(location.href); url.searchParams.set('theme', root.dataset.theme); history.replaceState(null, '', url);
 });
-new MutationObserver(() => { col = mapColors(root); inkCache.clear(); themeLabel(); dial.draw(); draw(); }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+new MutationObserver(() => { col = mapColors(root); inkCache.clear(); clearGroundCache(); renderLegend(battle); themeLabel(); dial.draw(); draw(); }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
 
 // The address, on load and when it changes by hand.
 function readHash() {

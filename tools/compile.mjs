@@ -3,7 +3,7 @@
 // the view's centre (site/battle-time.js). Returns { battle, errors, warnings }.
 // The format is in README.md ("battle.yaml").
 import { isTime, minutes, projection } from '../site/battle-time.js';
-import { ECHELONS, INKS, PERSON_EVENTS, TERRAIN_KINDS, TOP_KEYS, UNIT_STATES, UNIT_TYPES } from '../site/lists.js';
+import { ECHELONS, GROUND_KINDS, INKS, LANDFORM_KINDS, PERSON_EVENTS, TERRAIN_KINDS, TOP_KEYS, UNIT_STATES, UNIT_TYPES } from '../site/lists.js';
 
 const isLonLat = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
 const ID = /^[a-z0-9][a-z0-9-]*$/;
@@ -32,10 +32,12 @@ export function compileBattle(b, { terrain = null } = {}) {
   }
   const proj = projection(v.center);
   const halfW = v.size_km[0] * 500, halfH = v.size_km[1] * 500;
+  const farOff = new Set();
   const place = (p, where, inside = true) => {
     if (!isLonLat(p)) { err(`${where}: expected [lon, lat], got ${JSON.stringify(p)}`); return [0, 0]; }
     const xy = proj.toXY(p);
-    if (inside && (Math.abs(xy[0]) > halfW * 1.5 || Math.abs(xy[1]) > halfH * 1.5)) warn(`${where}: ${JSON.stringify(p)} lies well outside the view`);
+    const item = where.replace(/ (polygon|line|point) \d+.*$/, '');
+    if (inside && (Math.abs(xy[0]) > halfW * 2 || Math.abs(xy[1]) > halfH * 2) && !farOff.has(item)) { farOff.add(item); warn(`${item}: ${JSON.stringify(p)} lies well outside the view`); }
     return xy.map((n) => Math.round(n * 10) / 10);
   };
 
@@ -52,29 +54,41 @@ export function compileBattle(b, { terrain = null } = {}) {
 
   // Terrain: the hillshade (tools/terrain.mjs) and features drawn from period maps.
   const T = b.terrain || {};
+  for (const k of Object.keys(T)) if (!['relief', 'ground', 'features'].includes(k)) err(`terrain: unknown key ${k}${k === 'dem' ? ' (terrain.dem is now terrain.relief: README, "Terrain")' : ''}`);
   const features = (T.features || []).map((f, i) => {
     const where = `terrain.features[${i}] (${f.name || f.kind})`;
-    const shape = TERRAIN_KINDS[f.kind];
-    if (!shape) { err(`${where}: kind must be one of ${Object.keys(TERRAIN_KINDS).join(', ')}`); return null; }
+    const shapes = TERRAIN_KINDS[f.kind];
+    if (!shapes) { err(`${where}: kind must be one of ${Object.keys(TERRAIN_KINDS).join(', ')}`); return null; }
     if (!f.source) warn(`${where}: no source`);
+    const shape = f.polygon || f.polygons ? 'area' : f.line || f.lines ? 'line' : f.at ? (shapes.includes('label') ? 'label' : 'point') : null;
+    if (!shape || !shapes.includes(shape)) { err(`${where}: a ${f.kind} needs ${shapes.map((x) => ({ area: 'polygon', line: 'line', point: 'at', label: 'at' })[x]).join(' or ')}`); return null; }
     const out = { kind: f.kind, name: f.name || '' };
-    if (shape === 'area') {
-      const polys = f.polygons || (f.polygon ? [f.polygon] : null);
-      if (!polys) { err(`${where}: needs polygon or polygons`); return null; }
-      out.polygons = polys.map((ring, j) => ring.map((p, k) => place(p, `${where} polygon ${j} point ${k}`)));
-    } else if (shape === 'line') {
-      const lines = f.lines || (f.line ? [f.line] : null);
-      if (!lines) { err(`${where}: needs line or lines`); return null; }
-      out.lines = lines.map((line, j) => line.map((p, k) => place(p, `${where} line ${j} point ${k}`)));
+    if (shape === 'area') out.polygons = (f.polygons || [f.polygon]).map((ring, j) => ring.map((p, k) => place(p, `${where} polygon ${j} point ${k}`)));
+    else if (shape === 'line') {
+      out.lines = (f.lines || [f.line]).map((line, j) => line.map((p, k) => place(p, `${where} line ${j} point ${k}`)));
       if (f.width_m) out.width = f.width_m;
-    } else {
-      if (!f.at) { err(`${where}: needs at`); return null; }
-      out.at = place(f.at, where);
-    }
+    } else out.at = place(f.at, where);
+    if (f.text) out.text = f.text;
+    if (f.settlement) out.settlement = f.settlement;
     if (f.from) out.from = time(f.from, where);
     if (f.until) out.until = time(f.until, where);
     return out;
   }).filter(Boolean);
+
+  // The ground: what most of the field was, and the areas that differ.
+  const G = T.ground || {};
+  const groundKind = (g, where) => { if (!GROUND_KINDS[g?.kind]) { err(`${where}: kind must be one of ${Object.keys(GROUND_KINDS).join(', ')}`); return false; } return true; };
+  const ground = { default: null, areas: [] };
+  if (G.default && groundKind(G.default, 'terrain.ground.default')) ground.default = { kind: G.default.kind, text: G.default.text || GROUND_KINDS[G.default.kind].text };
+  ground.areas = (G.areas || []).map((g, i) => {
+    const where = `terrain.ground.areas[${i}] (${g.name || g.kind})`;
+    if (!groundKind(g, where)) return null;
+    if (!g.source) warn(`${where}: no source`);
+    const polys = g.polygons || (g.polygon ? [g.polygon] : null);
+    if (!polys) { err(`${where}: needs polygon or polygons`); return null; }
+    return { kind: g.kind, name: g.name || '', text: g.text || GROUND_KINDS[g.kind].text, estimate: !!g.estimate, polygons: polys.map((ring, j) => ring.map((p, k) => place(p, `${where} polygon ${j} point ${k}`))) };
+  }).filter(Boolean);
+  for (const [i, l] of (T.relief?.landforms || []).entries()) if (!LANDFORM_KINDS.includes(l.kind)) err(`terrain.relief.landforms[${i}]: kind must be one of ${LANDFORM_KINDS.join(', ')}`);
 
   // People first, so units can name their commanders.
   const personIds = new Set((b.people || []).map((p) => p.id));
@@ -151,11 +165,11 @@ export function compileBattle(b, { terrain = null } = {}) {
   if (!Array.isArray(b.sources) || !b.sources.length) warn('no sources');
 
   let hillshade = null;
-  if (T.dem) {
-    if (!terrain) warn('terrain.dem is set but terrain/terrain.json is missing: run node tools/terrain.mjs');
+  if (T.relief) {
+    if (!terrain) warn('terrain.relief is set but terrain/terrain.json is missing: run node tools/terrain.mjs');
     else {
       const [w, s, e, n] = terrain.bbox;
-      hillshade = { image: 'terrain/hillshade.png', sw: place([w, s], 'terrain bbox', false), ne: place([e, n], 'terrain bbox', false), min: terrain.min, max: terrain.max, interval: terrain.interval };
+      hillshade = { image: 'terrain/hillshade.png', sw: place([w, s], 'terrain bbox', false), ne: place([e, n], 'terrain bbox', false), min: terrain.min, max: terrain.max, interval: terrain.interval, method: terrain.method };
       hillshade.contours = terrain.contours.map((c) => ({ elev: c.elev, lines: c.lines.map((l) => l.map((p) => place(p, 'contour', false))) }));
     }
   }
@@ -164,7 +178,7 @@ export function compileBattle(b, { terrain = null } = {}) {
     id: b.id, name: b.name, war: b.war || null, step: b.step || null,
     day, start: t0, end: t1,
     view: { center: v.center, size: v.size_km.map((k) => k * 1000) },
-    sides, terrain: { hillshade, features }, units, people, moments,
+    sides, terrain: { hillshade, ground, features }, units, people, moments,
     notes: b.notes || [], sources: b.sources || [],
   };
   return { battle, errors, warnings };

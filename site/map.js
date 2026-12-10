@@ -1,8 +1,11 @@
 // The battlefield: a camera over the flat projection (metres east and north of
 // the view's centre, site/battle-time.js), moved with the pointer as World at
 // War's map is (drag to move; wheel, pinch or the buttons to zoom), and the
-// terrain under the units: the hillshade and contours from elevation data, then
-// the period features drawn from maps of the time.
+// terrain under the units: the ground cover (site/ground.js), the relief as
+// estimated for the battle (tools/terrain.mjs), then the period features:
+// woods, waters, roads, and towns drawn block by block within their walls.
+import { drawGround } from './ground.js';
+import { drawHouses } from './town.js';
 
 const MIN_SCALE = 0.02, MAX_SCALE = 3;   // px per metre: about 50 km to 300 m across a phone
 
@@ -13,7 +16,8 @@ export function mapColors(el) {
     land: v('--land'), ink: v('--ink'), muted: v('--muted'), line: v('--line'), halo: v('--halo'), accent: v('--accent'),
     fire: v('--gold-fill'), river: v('--river-major'), water: v('--sea'), marsh: v('--marsh'), surface: v('--surface'),
     woods: v('--woods'), woodsEdge: v('--woods-edge'), fields: v('--fields'), village: v('--village'), building: v('--building'),
-    road: v('--road'), roadEdge: v('--road-edge'), contour: v('--contour'), display: v('--display'), body: v('--body'),
+    road: v('--road'), roadEdge: v('--road-edge'), contour: v('--contour'),
+    roof: v('--roof'), roofEdge: v('--roof-edge'), yard: v('--yard'), stone: v('--stone'), square: v('--square'), display: v('--display'), body: v('--body'),
     dark: document.documentElement.dataset.theme === 'dark',
   };
 }
@@ -52,13 +56,33 @@ export class Camera {
     };
     this.anim = requestAnimationFrame(step);
   }
-  /** Keep a point in view, gently: used while following a person. */
-  follow(at) {
+  /**
+   * Follow a moving point: glide to where `where()` is (it may move during the
+   * glide), at `scale`, then keep it at the centre (`lock`) until unfollowed,
+   * or until the reader drags the map (onUnlock).
+   */
+  follow(where, scale = this.scale, now = false) {
     cancelAnimationFrame(this.anim);
-    this.cx += (at[0] - this.cx) * 0.25; this.cy += (at[1] - this.cy) * 0.25;
+    this.lock = null;
+    const done = () => { this.lock = where; this.onMove(); };
+    if (now || matchMedia('(prefers-reduced-motion: reduce)').matches) { this.scale = scale; done(); return; }
+    const from = { cx: this.cx, cy: this.cy, scale: this.scale }, t0 = performance.now(), ms = 500;
+    const step = (t) => {
+      const f = Math.min(1, (t - t0) / ms), e = f < 0.5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2, to = where();
+      if (!to) { done(); return; }
+      this.cx = from.cx + (to[0] - from.cx) * e; this.cy = from.cy + (to[1] - from.cy) * e;
+      this.scale = Math.exp(Math.log(from.scale) + (Math.log(scale) - Math.log(from.scale)) * e);
+      if (f < 1) { this.onMove(); this.anim = requestAnimationFrame(step); } else done();
+    };
+    this.anim = requestAnimationFrame(step);
   }
+  unfollow() { cancelAnimationFrame(this.anim); this.lock = null; }
+  /** Centre on the point followed, if any: called before each draw. */
+  keepLocked() { const at = this.lock?.(); if (at) { this.cx = at[0]; this.cy = at[1]; } }
+  // The reader moved the map: stop following.
+  release() { if (this.lock) { this.lock = null; this.onUnlock?.(); } }
   zoomAt(factor, sx = this.w / 2, sy = this.h / 2) {
-    cancelAnimationFrame(this.anim);
+    if (this.lock) { sx = this.w / 2; sy = this.h / 2; } else cancelAnimationFrame(this.anim);   // following: zoom round them
     const before = this.toWorld([sx, sy]);
     this.scale = clamp(this.scale * factor, MIN_SCALE, MAX_SCALE);
     const after = this.toWorld([sx, sy]);
@@ -84,7 +108,7 @@ export class Camera {
       const dx = e.offsetX - last[0], dy = e.offsetY - last[1];
       last = [e.offsetX, e.offsetY]; moved += Math.abs(dx) + Math.abs(dy);
       if (moved < 4) return;
-      cancelAnimationFrame(this.anim);
+      cancelAnimationFrame(this.anim); this.release();
       this.cx -= dx / this.scale; this.cy += dy / this.scale;
       this.byHand = true; this.dragging = true; this.onMove();
     });
@@ -99,7 +123,7 @@ export class Camera {
       // A pinch on a trackpad comes as a wheel with ctrlKey; a mouse wheel scrolls in lines.
       const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
       if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(dy) * 1.5) {
-        this.cx += e.deltaX / this.scale; this.byHand = true; this.onMove(); return;
+        this.release(); this.cx += e.deltaX / this.scale; this.byHand = true; this.onMove(); return;
       }
       this.zoomAt(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0022)), e.offsetX, e.offsetY);
     }, { passive: false });
@@ -122,14 +146,15 @@ function woods(ctx, col) {
 }
 
 /** Draw the terrain for the camera: hillshade, contours, period features and their names. */
-export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage) {
+export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
   ctx.fillStyle = col.land; ctx.fillRect(0, 0, cam.w, cam.h);
+  drawGround(ctx, cam, terrain.ground, col, el);
   const T = (p) => cam.toScreen(p);
   const visible = (f) => f.from == null || f.from <= m ? (f.until == null || m < f.until) : false;
   const path = (pts, close) => { ctx.beginPath(); pts.forEach((p, i) => { const [x, y] = T(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); if (close) ctx.closePath(); };
   const areas = (kind, fill, stroke, lw = 1) => {
     for (const f of terrain.features) {
-      if (f.kind !== kind || !visible(f)) continue;
+      if (f.kind !== kind || !f.polygons || !visible(f)) continue;
       for (const ring of f.polygons) {
         path(ring, true);
         if (fill) { ctx.fillStyle = fill; ctx.fill(); }
@@ -151,7 +176,7 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage) {
   // The ground: the hillshade over the fields, then contours.
   if (terrain.hillshade && hillshadeImage?.complete && hillshadeImage.naturalWidth) {
     const [x0, y1] = T(terrain.hillshade.sw), [x1, y0] = T(terrain.hillshade.ne);
-    ctx.globalAlpha = col.dark ? 0.75 : 0.9;
+    ctx.globalAlpha = col.dark ? 0.55 : 0.85;
     ctx.imageSmoothingQuality = 'high';
     ctx.drawImage(hillshadeImage, x0, y0, x1 - x0, y1 - y0);
     ctx.globalAlpha = 1;
@@ -170,7 +195,42 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage) {
   areas('woods', woods(ctx, col), col.woodsEdge, 1);
   areas('town', col.village, col.building, 1.2);
   areas('village', col.village, col.building, 0.8);
-  areas('building', col.building, null);
+  // Towns and villages as they were: moats, squares and streets, the blocks of
+  // houses, walls with towers and gates, castles and churches.
+  const px0 = (metres, min) => Math.max(min, metres * cam.scale);
+  for (const f of terrain.features) if (f.kind === 'moat' && visible(f)) {
+    ctx.strokeStyle = col.water; ctx.lineWidth = px0(f.width || 12, 3); ctx.lineJoin = 'round';
+    for (const l of f.lines) { path(l, false); ctx.stroke(); }
+    ctx.strokeStyle = col.river; ctx.lineWidth = 0.8; for (const l of f.lines) { path(l, false); ctx.stroke(); }
+  }
+  areas('square', col.square, null);
+  for (const f of terrain.features) if (f.kind === 'street' && visible(f)) {
+    ctx.strokeStyle = col.square; ctx.lineWidth = px0(f.width || 7, 1.2); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const l of f.lines) { path(l, false); ctx.stroke(); }
+  }
+  // Blocks of houses: far out, a block; close in, its houses and yards (site/town.js).
+  if (cam.scale > 0.35) drawHouses(ctx, cam, terrain.features, col, visible);
+  else areas('block', col.roof, col.roofEdge, 0.6);
+  areas('building', col.roof, col.roofEdge, 0.8);
+  areas('castle', col.stone, col.ink, 1.2);
+  areas('church', col.stone, col.ink, 1);
+  for (const f of terrain.features) if (f.kind === 'wall' && f.lines && visible(f)) {
+    const w = px0(f.width || 3, 2.2);
+    ctx.strokeStyle = col.ink; ctx.lineWidth = w + 1.2; ctx.lineJoin = 'miter'; ctx.lineCap = 'butt';
+    for (const l of f.lines) { path(l, false); ctx.stroke(); }
+    ctx.strokeStyle = col.stone; ctx.lineWidth = w;
+    for (const l of f.lines) { path(l, false); ctx.stroke(); }
+    // A town wall (a closed ring): round towers about every 60 m, once there is room.
+    if (cam.scale > 0.25) for (const l of f.lines) {
+      if (Math.hypot(l[0][0] - l[l.length - 1][0], l[0][1] - l[l.length - 1][1]) > 20) continue;
+      let carry = 0;
+      for (let k = 1; k < l.length; k++) {
+        const [x0, y0] = T(l[k - 1]), [x1, y1] = T(l[k]), L = Math.hypot(x1 - x0, y1 - y0), gap = 60 * cam.scale;
+        for (let d = carry; d < L; d += gap) { const x = x0 + ((x1 - x0) * d) / L, y = y0 + ((y1 - y0) * d) / L, r = w * 1.1; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fillStyle = col.stone; ctx.fill(); ctx.strokeStyle = col.ink; ctx.lineWidth = 1; ctx.stroke(); }
+        carry = (carry - L) % gap; if (carry < 0) carry += gap;
+      }
+    }
+  }
   // Lines: streams and rivers, ditches, hedges, walls and earthworks, then roads on top.
   const lines = (f, width, color, dash = []) => {
     ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
@@ -184,7 +244,6 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage) {
     else if (f.kind === 'stream') lines(f, px(f.width || 4, 1.4), col.river);
     else if (f.kind === 'ditch') lines(f, px(f.width || 3, 1.2), col.river, [4, 2]);
     else if (f.kind === 'hedge') lines(f, px(f.width || 3, 1.5), col.woodsEdge, [1.5, 2.5]);
-    else if (f.kind === 'wall') lines(f, px(f.width || 2, 1.4), col.building);
     else if (f.kind === 'earthwork') { lines(f, px(f.width || 8, 2.5), col.building); lines(f, px(f.width || 8, 2.5) * 0.4, col.land); }
   }
   for (const f of terrain.features) {
@@ -205,18 +264,34 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage) {
       ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x, y + 6); ctx.moveTo(x - 4, y - 2); ctx.lineTo(x + 4, y - 2); ctx.stroke();
     } else if (f.kind === 'castle') {
       ctx.strokeRect(x - 5, y - 4, 10, 8); ctx.fillRect(x - 6, y - 6, 3, 3); ctx.fillRect(x + 3, y - 6, 3, 3);
+    } else if (f.kind === 'gate') {
+      ctx.fillStyle = col.stone; ctx.fillRect(x - 4.5, y - 4.5, 9, 9); ctx.lineWidth = 1.4; ctx.strokeRect(x - 4.5, y - 4.5, 9, 9);
+      ctx.beginPath(); ctx.arc(x, y + 1.5, 2.2, Math.PI, 0); ctx.stroke();
     } else if (f.kind === 'monument') {
       ctx.beginPath(); ctx.moveTo(x - 3, y + 4); ctx.lineTo(x - 1.5, y - 6); ctx.lineTo(x + 1.5, y - 6); ctx.lineTo(x + 3, y + 4); ctx.closePath(); ctx.fill();
     }
   }
-  // Names, with a halo; small things only once zoomed in.
+  // Names, with a halo; small things only once zoomed in. A settlement drawn
+  // from blocks is named at their middle.
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-  for (const f of terrain.features) {
-    if (!f.name || !visible(f)) continue;
+  const named = new Set(terrain.features.filter((f) => f.kind === 'town' || f.kind === 'village').map((f) => f.name));
+  const places = new Map();
+  for (const f of terrain.features) if (f.kind === 'block' && f.settlement && !named.has(f.settlement)) {
+    const e = places.get(f.settlement) || { x: 0, y: 0, n: 0, big: false };
+    for (const p of f.polygons[0]) { e.x += p[0]; e.y += p[1]; e.n++; }
+    places.set(f.settlement, e);
+  }
+  const blockCount = new Map();
+  for (const f of terrain.features) if (f.kind === 'block' && f.settlement) blockCount.set(f.settlement, (blockCount.get(f.settlement) || 0) + 1);
+  const labels = [...terrain.features];
+  for (const [name, e] of places) labels.push({ kind: blockCount.get(name) > 12 ? 'town' : 'village', name, label: [e.x / e.n, e.y / e.n] });
+  for (const f of labels) {
+    if (!f.name || !visible(f) || f.kind === 'block' || f.kind === 'street' || f.kind === 'square') continue;
     const big = f.kind === 'town' || f.kind === 'hill' || f.kind === 'river';
     if (!big && cam.scale < 0.12 && f.kind !== 'village') continue;
     let at;
-    if (f.at) at = T(f.at);
+    if (f.label) at = T(f.label);
+    else if (f.at) at = T(f.at);
     else if (f.polygons) { const r = f.polygons[0], s = r.reduce((a, p) => [a[0] + p[0], a[1] + p[1]], [0, 0]); at = T([s[0] / r.length, s[1] / r.length]); }
     else { const l = f.lines[0]; at = T(l[Math.floor(l.length / 2)]); }
     if (f.at && f.kind !== 'hill') at = [at[0], at[1] + 12];

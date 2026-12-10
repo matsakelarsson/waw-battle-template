@@ -1,18 +1,27 @@
-// Makes the battlefield's terrain from elevation data: a hillshade image and
-// contour lines for the area of battle.yaml's view (and a margin round it).
+// Estimates the battlefield's ground as it was at the time of the battle, and
+// draws it as a hillshade image and contour lines for the area of battle.yaml's
+// view (and a margin round it).
 //
 //   node tools/terrain.mjs [--margin 0.25] [--res 15]
+//
+// Today's ground is not drawn: it has railway embankments, spoil heaps,
+// buildings and roads in it. What is kept of it is only the broad lie of the
+// land, which centuries hardly change: today's elevation smoothed over
+// terrain.relief.base_smoothing_m, leaving out the areas listed under
+// terrain.relief.exclude (modern works; they are filled in from the ground
+// round them). On that go the landforms the sources tell of
+// (terrain.relief.landforms: hills, ridges, valleys, banks), each with its
+// source, or marked as an estimate and why. README.md, "Terrain".
 //
 // Elevation: Copernicus GLO-30 (30 m), from the open bucket on AWS
 // (https://registry.opendata.aws/copernicus-dem/), © DLR e.V. 2010-2014 and
 // © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the
 // European Union and ESA; all rights reserved. Downloads are cached in
-// .terrain-cache/ (not in git). Writes terrain/hillshade.png (black shadow and
-// white light, both see-through, so it suits light and dark maps) and
-// terrain/terrain.json (bbox, lowest and highest ground, contours). A flat
-// plain gets its relief exaggerated so that low rises still show; the factor is
-// in terrain.json. Outputs over 50 MB belong in a Release, not in git
-// (BATTLES.md).
+// .terrain-cache/ (not in git). Writes terrain/hillshade.png (shadow and
+// light, both see-through, so it suits light and dark maps) and
+// terrain/terrain.json (bbox, lowest and highest ground, contours, method).
+// A flat plain gets its relief exaggerated so that low rises still show; the
+// factor is in terrain.json.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { existsSync, createWriteStream } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -30,6 +39,11 @@ const MARGIN = arg('margin', 0.25);   // of the view's size, on each side
 const RES = arg('res', 15);           // metres per pixel of the outputs
 
 const battle = YAML.parse(await readFile(join(ROOT, 'battle.yaml'), 'utf8'));
+const R = battle.terrain?.relief;
+if (!R || !(R.base_smoothing_m > 0)) {
+  console.error('battle.yaml: terrain.relief needs base_smoothing_m (and exclude, landforms): README.md, "Terrain". Today\'s raw elevation is never drawn.');
+  process.exit(1);
+}
 const [lon0, lat0] = battle.view.center, [wKm, hKm] = battle.view.size_km;
 const kx = 111320 * Math.cos((lat0 * Math.PI) / 180), ky = 110540;
 const halfW = (wKm * 1000 * (1 + 2 * MARGIN)) / 2, halfH = (hKm * 1000 * (1 + 2 * MARGIN)) / 2;
@@ -89,10 +103,101 @@ for (let j = 0; j < H; j++) {
   }
 }
 
-// Hillshade (Horn's method), light from the north-west, 45° up. Low relief is
-// exaggerated up to tenfold, so that a 20 m rise on a plain still reads.
+// The estimate. Pixel centres in metres east and north of the view's centre.
+const mx = (i) => (bbox[0] + ((i + 0.5) / W) * (bbox[2] - bbox[0]) - lon0) * kx;
+const my = (j) => (bbox[3] - ((j + 0.5) / H) * (bbox[3] - bbox[1]) - lat0) * ky;
+const toM = ([lon, lat]) => [(lon - lon0) * kx, (lat - lat0) * ky];
+const inside = (x, y, ring) => {
+  let c = false;
+  for (let a = 0, b = ring.length - 1; a < ring.length; b = a++) {
+    const [xa, ya] = ring[a], [xb, yb] = ring[b];
+    if ((ya > y) !== (yb > y) && x < ((xb - xa) * (y - ya)) / (yb - ya) + xa) c = !c;
+  }
+  return c;
+};
+// 1. Leave out modern works.
+const keep = new Float32Array(W * H).fill(1);
+// An area is a polygon; a road, railway or tree-lined stream a line with a width_m.
+const excluded = (R.exclude || []).map((e) => (e.polygon ? { ring: e.polygon.map(toM) } : { line: e.line.map(toM), half: (e.width_m || 30) / 2 }));
+for (const e of excluded) {
+  const pts = e.ring || e.line, pad = e.half || 0;
+  e.box = [Math.min(...pts.map((p) => p[0])) - pad, Math.min(...pts.map((p) => p[1])) - pad, Math.max(...pts.map((p) => p[0])) + pad, Math.max(...pts.map((p) => p[1])) + pad];
+}
+const segDistance = (x, y, line) => {
+  let best = Infinity;
+  for (let k = 1; k < line.length; k++) {
+    const [x0, y0] = line[k - 1], [x1, y1] = line[k], dx = x1 - x0, dy = y1 - y0, L = dx * dx + dy * dy;
+    const t = L ? Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / L)) : 0;
+    best = Math.min(best, Math.hypot(x - x0 - t * dx, y - y0 - t * dy));
+  }
+  return best;
+};
+for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+  if (!Number.isFinite(z[j * W + i])) { keep[j * W + i] = 0; continue; }
+  const x = mx(i), y = my(j);
+  if (excluded.some((e) => x >= e.box[0] && x <= e.box[2] && y >= e.box[1] && y <= e.box[3] && (e.ring ? inside(x, y, e.ring) : segDistance(x, y, e.line) <= e.half))) keep[j * W + i] = 0;
+}
+// 2. The broad lie of the land: a Gaussian blur (three box blurs) of what is
+// kept, divided by the blur of the mask, so excluded areas fill from round them.
+function blur(src, sigma) {
+  const r = Math.max(1, Math.round(Math.sqrt((12 * sigma * sigma) / 3 + 1) / 2));
+  let a = Float32Array.from(src), b = new Float32Array(W * H);
+  const pass = (from, to, horizontal) => {
+    const n = horizontal ? W : H, m = horizontal ? H : W;
+    for (let q = 0; q < m; q++) {
+      const at = (k) => (horizontal ? q * W + Math.max(0, Math.min(n - 1, k)) : Math.max(0, Math.min(n - 1, k)) * W + q);
+      let sum = 0;
+      for (let k = -r; k <= r; k++) sum += from[at(k)];
+      for (let k = 0; k < n; k++) {
+        to[horizontal ? q * W + k : k * W + q] = sum / (2 * r + 1);
+        sum += from[at(k + r + 1)] - from[at(k - r)];
+      }
+    }
+  };
+  for (let k = 0; k < 3; k++) { pass(a, b, true); pass(b, a, false); }
+  return a;
+}
+const sigma = R.base_smoothing_m / RES;
+const num = blur(z.map((v, k) => (keep[k] ? v : 0)), sigma), den = blur(keep, sigma);
+const num2 = blur(z.map((v, k) => (keep[k] ? v : 0)), sigma * 3), den2 = blur(keep, sigma * 3);
+const base = new Float32Array(W * H);
+for (let k = 0; k < W * H; k++) base[k] = den[k] > 0.05 ? num[k] / den[k] : den2[k] > 0.01 ? num2[k] / den2[k] : NaN;
+// 3. Landforms from the sources, in metres above (or below) the base.
+const bell = (d, r) => (d >= r ? 0 : 0.5 + 0.5 * Math.cos((Math.PI * d) / r));
+const segDist = (x, y, line) => {
+  let best = Infinity;
+  for (let k = 1; k < line.length; k++) {
+    const [x0, y0] = line[k - 1], [x1, y1] = line[k], dx = x1 - x0, dy = y1 - y0, L = dx * dx + dy * dy;
+    const t = L ? Math.max(0, Math.min(1, ((x - x0) * dx + (y - y0) * dy) / L)) : 0;
+    best = Math.min(best, Math.hypot(x - x0 - t * dx, y - y0 - t * dy));
+  }
+  return best;
+};
+const forms = (R.landforms || []).map((l) => ({ ...l, atM: l.at && toM(l.at), lineM: l.line && l.line.map(toM) }));
+const est = new Float32Array(W * H);
+min = Infinity; max = -Infinity;
+for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+  const k = j * W + i, x = mx(i), y = my(j);
+  let v = Number.isFinite(base[k]) ? base[k] : 0;
+  for (const l of forms) {
+    if (l.kind === 'hill') v += l.height_m * bell(Math.hypot(x - l.atM[0], y - l.atM[1]), l.radius_m);
+    else {
+      const d = segDist(x, y, l.lineM), half = (l.width_m || 50) / 2;
+      if (l.kind === 'ridge') v += l.height_m * bell(d, half);
+      else if (l.kind === 'valley') v -= Math.abs(l.depth_m) * bell(d, half);
+      else if (l.kind === 'bank') v += l.height_m * (d <= half * 0.6 ? 1 : bell(d - half * 0.6, half * 0.4));
+    }
+  }
+  est[k] = v;
+  if (v < min) min = v; if (v > max) max = v;
+}
+z.set(est);
+const method = `The ground as estimated for the battle, not today's: today's elevation smoothed over ${R.base_smoothing_m} m to keep only the broad lie of the land, ${excluded.length} areas of modern works left out and filled in from round them, and ${forms.length} landforms from the sources (or estimated, where they are silent).`;
+
+// Hillshade (Horn's method), light from the north-west, 45° up.
 const relief = max - min;
-const exaggeration = Math.round(Math.max(1, Math.min(10, 120 / Math.max(relief, 1))) * 10) / 10;
+// Exaggerated (terrain.relief.exaggeration, default 4) so that the low rises of a plain read.
+const exaggeration = R.exaggeration ?? 4;
 const az = (315 * Math.PI) / 180, alt = (45 * Math.PI) / 180;
 const rgba = Buffer.alloc(W * H * 4);
 const Z = (i, j) => z[Math.max(0, Math.min(H - 1, j)) * W + Math.max(0, Math.min(W - 1, i))];
@@ -103,14 +208,15 @@ for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
   const slope = Math.atan(Math.hypot(dzdx, dzdy)), aspect = Math.atan2(dzdy, -dzdx);
   const shade = Math.max(0, Math.sin(alt) * Math.cos(slope) + Math.cos(alt) * Math.sin(slope) * Math.cos(az - Math.PI / 2 - aspect));
   const d = shade - flat, o = (j * W + i) * 4;
-  const a = Math.min(255, Math.round(Math.abs(d) * (d < 0 ? 520 : 360)));
-  const c = d < 0 ? 0 : 255;
-  rgba[o] = c; rgba[o + 1] = c; rgba[o + 2] = c; rgba[o + 3] = a;
+  // Shadow a warm dark brown, light a warm white, both faint: the ground's own colours show through.
+  const a = Math.min(150, Math.round(Math.abs(d) * (d < 0 ? 300 : 200)));
+  const [r, g, b] = d < 0 ? [70, 50, 30] : [255, 248, 230];
+  rgba[o] = r; rgba[o + 1] = g; rgba[o + 2] = b; rgba[o + 3] = a;
 }
 
 // Contours at a round interval giving about a dozen levels, in lon/lat,
 // simplified to a third of a pixel.
-const interval = [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200].find((n) => relief / n <= 14) || 250;
+const interval = [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200].find((n) => relief / n <= 16) || 250;
 const levels = [];
 for (let e = Math.ceil(min / interval) * interval; e <= max; e += interval) levels.push(Math.round(e * 10) / 10);
 const toLonLat = ([x, y]) => [Math.round((bbox[0] + (x / W) * (bbox[2] - bbox[0])) * 1e5) / 1e5, Math.round((bbox[3] - (y / H) * (bbox[3] - bbox[1])) * 1e5) / 1e5];
@@ -150,7 +256,7 @@ function png(width, height, data) {
 await mkdir(join(ROOT, 'terrain'), { recursive: true });
 const image = png(W, H, rgba);
 await writeFile(join(ROOT, 'terrain/hillshade.png'), image);
-const meta = { bbox, width: W, height: H, resolution_m: RES, min: Math.round(min * 10) / 10, max: Math.round(max * 10) / 10, exaggeration, interval, contours: contourLines,
+const meta = { method, bbox, width: W, height: H, resolution_m: RES, min: Math.round(min * 10) / 10, max: Math.round(max * 10) / 10, exaggeration, interval, contours: contourLines,
   source: 'Copernicus GLO-30 DEM (© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA)' };
 await writeFile(join(ROOT, 'terrain/terrain.json'), JSON.stringify(meta));
 console.log(`terrain/: ${W}×${H} px at ${RES} m, ground ${meta.min}–${meta.max} m, relief ×${exaggeration}, contours every ${interval} m (${contourLines.length} levels), hillshade ${(image.length / 1024).toFixed(0)} KB`);

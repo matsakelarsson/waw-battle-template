@@ -32,8 +32,11 @@ for whoever makes the next one.
   (1 GB a site, 100 MB a file) and lets a battle be worked on without
   touching the main site.
 - The first battle is Lützen, 16 November 1632 (`waw-battle-lutzen-1632`).
-- Terrain is both: a hillshade from elevation data (today's ground) and
-  features drawn from period maps on top (the ground as it was).
+- The ground is the battle's, not today's: the relief is estimated (today's
+  elevation smoothed to its broad lie, modern works left out, landforms from
+  the sources added, reasoned estimates where they are silent), the ground
+  cover says what troops walked and rode on, and towns are drawn as they were.
+- Following someone keeps them at the centre of the map.
 - The map is a flat projection round the battle's centre, not World at War's
   globe: at 10 km the difference is under a metre.
 - Units are drawn to scale and never smaller than can be seen, in NATO-style
@@ -48,8 +51,9 @@ for whoever makes the next one.
    template**, and name the repository `waw-battle-<id>`, public.
 2. Clone it, `npm install`, and replace `battle.yaml` with the battle
    (README.md, "battle.yaml"): first `view`, `sides` and `start`/`end`, then
-   run `node tools/terrain.mjs` and set `terrain.dem: true`; draw the period
-   features; then units, people and moments. Cite a source for every feature
+   research the ground: write `terrain.relief` and `terrain.ground` (README,
+   "Terrain") and run `node tools/terrain.mjs`; draw the period features and
+   the towns; then units, people and moments. Cite a source for every feature
    and in the notes; where sources disagree, say so in the text.
 3. `npm test`, `npm run build`, `node tools/serve.mjs` and look at it at
    desktop and phone width, in light and dark.

@@ -1,10 +1,38 @@
 /* A battle site. Colours and fonts come from World at War's tokens
    (shared/v1/tokens.css); these add the battlefield's own. */
 :root {
+  /* The ground (site/ground.js): a fill and the colour of its texture. Light: a pale
+     map of fields; dark: the same earth at night, never black. */
+  --ground-ploughland: #ddd0b4; --ground-ploughland-mark: #b39c76;
+  --ground-stubble: #e5ddbf; --ground-stubble-mark: #baa877;
+  --ground-winter-grain: #dcdcb6; --ground-winter-grain-mark: #a2a874;
+  --ground-fallow: #dcd9bf; --ground-fallow-mark: #aaa784;
+  --ground-meadow: #d2dfb8; --ground-meadow-mark: #86a265;
+  --ground-pasture: #d8e0c0; --ground-pasture-mark: #9db180;
+  --ground-gardens: #d0d8ac; --ground-gardens-mark: #7f8f55;
+  --ground-marsh: #cbdbd4; --ground-marsh-mark: #5f8db1;
+  --ground-heath: #dbd1b8; --ground-heath-mark: #9a8763;
+  --ground-woods: #c4d4b4; --ground-woods-mark: #6f8c5c;
+  --ground-vineyard: #ddd0b2; --ground-vineyard-mark: #85643f;
+  --ground-pond: #c9dbe5; --ground-pond-mark: #5f8db1;
+  --roof: #b98068; --roof-edge: #7d4e3b; --yard: #e3dcc6; --stone: #d9d3c7; --square: #efe7d6;
   --woods: #cfdcc4; --woods-edge: #7f9a6c; --fields: #ebe8d8; --village: #d9cdb9; --building: #8b7457;
   --road: #fbf8f0; --road-edge: #9b8f7a; --contour: rgba(122, 96, 60, 0.42);
 }
 :root[data-theme="dark"] {
+  --ground-ploughland: #443f37; --ground-ploughland-mark: #5f5647;
+  --ground-stubble: #47433a; --ground-stubble-mark: #625b4b;
+  --ground-winter-grain: #41443a; --ground-winter-grain-mark: #5c6150;
+  --ground-fallow: #464634; --ground-fallow-mark: #66654a;
+  --ground-meadow: #38433a; --ground-meadow-mark: #546853;
+  --ground-pasture: #414b39; --ground-pasture-mark: #617054;
+  --ground-gardens: #434934; --ground-gardens-mark: #66734a;
+  --ground-marsh: #374643; --ground-marsh-mark: #5f8fb3;
+  --ground-heath: #4a4336; --ground-heath-mark: #6c5e48;
+  --ground-woods: #34452f; --ground-woods-mark: #567250;
+  --ground-vineyard: #4a4134; --ground-vineyard-mark: #74593e;
+  --ground-pond: #24394a; --ground-pond-mark: #6f9dc0;
+  --roof: #8a5d4b; --roof-edge: #c0917a; --yard: #4c463b; --stone: #8d877c; --square: #5d574c;
   --woods: #26342a; --woods-edge: #5d7f5f; --fields: #2b2f2c; --village: #3a352e; --building: #a48d6c;
   --road: #4a4740; --road-edge: #6d6658; --contour: rgba(214, 186, 140, 0.30);
 }
@@ -79,6 +107,9 @@ header#top .iconbtn { box-shadow: none; }
 .keys li { display: inline-flex; align-items: center; gap: 6px; }
 .keys svg { width: 26px; height: 16px; }
 .sw { width: 14px; height: 14px; border-radius: 3px; }
+.groundkeys { list-style: none; margin: 0 0 6px; padding: 0; font-size: 0.85rem; }
+.groundkeys li { display: flex; gap: 8px; align-items: flex-start; padding: 3px 0; }
+.groundkeys img { flex: none; width: 28px; height: 18px; margin-top: 2px; border-radius: 3px; border: 1px solid var(--line); object-fit: cover; }
 .st-engaged, .st-routed, .st-destroyed { width: 22px; height: 12px; background: var(--ink-none); }
 .st-engaged { background: repeating-linear-gradient(-60deg, var(--ink-none) 0 3px, var(--surface) 3px 4.5px); border-top: 2px dotted var(--gold-fill); }
 .st-routed { opacity: 0.6; background: linear-gradient(90deg, var(--ink-none) 0 30%, transparent 30% 40%, var(--ink-none) 40% 65%, transparent 65% 75%, var(--ink-none) 75%); }

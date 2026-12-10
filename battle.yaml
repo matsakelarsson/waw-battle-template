@@ -20,7 +20,12 @@ sides:
     ink: red
 
 terrain:
-  dem: false       # true once tools/terrain.mjs has made terrain/
+  relief: null     # how the 1632 ground is estimated: README, "Terrain"
+  ground:          # what the troops walked and rode on
+    default: { kind: stubble, text: "Harvested fields: open and firm going.", source: made up }
+    areas:
+      - { kind: meadow, name: Brook meadows, polygon: [[12.096, 51.240], [12.106, 51.240], [12.118, 51.256], [12.126, 51.268], [12.114, 51.268], [12.106, 51.254]], text: "Wet grass along the brook: soft going for horse.", source: made up }
+      - { kind: ploughland, name: Ploughed field, polygon: [[12.136, 51.248], [12.150, 51.250], [12.148, 51.256], [12.134, 51.254]], source: made up }
   features:
     - kind: road
       name: The high road

@@ -39,12 +39,40 @@ export const UNIT_STATES = ['formed', 'moving', 'engaged', 'routed', 'destroyed'
 /** What can happen to a person. */
 export const PERSON_EVENTS = ['wounded', 'killed', 'captured', 'command', 'arrives', 'leaves'];
 
-/** Period terrain on top of the hillshade; `area` kinds are polygons, the others lines (or points for a windmill). */
+/**
+ * Period features drawn over the ground, by kind: the shapes each may take
+ * (an area is a polygon, a line a polyline, a point one place; `label` is a
+ * name at a place). Towns are drawn from blocks, streets, squares, walls,
+ * gates and moats.
+ */
 export const TERRAIN_KINDS = {
-  woods: 'area', village: 'area', building: 'area', fields: 'area', marsh: 'area', water: 'area', town: 'area',
-  road: 'line', track: 'line', ditch: 'line', stream: 'line', river: 'line', wall: 'line', hedge: 'line', earthwork: 'line',
-  hill: 'label', windmill: 'point', church: 'point', castle: 'point', monument: 'point',
+  woods: ['area'], village: ['area'], town: ['area'], building: ['area'], block: ['area'], square: ['area'], fields: ['area'], marsh: ['area'], water: ['area'],
+  road: ['line'], track: ['line'], street: ['line'], ditch: ['line'], stream: ['line'], river: ['line'], wall: ['line'], moat: ['line'], hedge: ['line'], earthwork: ['line'],
+  hill: ['label'], windmill: ['point'], church: ['point', 'area'], castle: ['point', 'area'], monument: ['point'], gate: ['point'],
 };
+
+/**
+ * What the ground was, under the feet and hooves: each kind with a name for
+ * the key and a default line on what it meant for troops (battle.yaml can say
+ * more for each area). The site draws each with its own texture.
+ */
+export const GROUND_KINDS = {
+  ploughland: { name: 'Ploughland', text: 'Ploughed fields: heavy, uneven going, worse when wet.' },
+  stubble: { name: 'Stubble', text: 'Harvested fields: open and firm, good going for horse and foot.' },
+  'winter-grain': { name: 'Winter grain', text: 'Fields sown with winter rye or wheat: soft and open.' },
+  fallow: { name: 'Fallow', text: 'Fields left to rest this year, grazed: rough grass, firm going.' },
+  meadow: { name: 'Meadow', text: 'Mown grassland, often wet: soft going for horse.' },
+  pasture: { name: 'Pasture', text: 'Grazed grassland: open and firm.' },
+  gardens: { name: 'Gardens', text: 'Fenced or walled plots by the houses: broken ground and cover.' },
+  marsh: { name: 'Wet ground', text: 'Marsh and wet meadow: slow, hard going for horse.' },
+  heath: { name: 'Heath', text: 'Rough grazing and scrub on poor soil.' },
+  woods: { name: 'Woods', text: 'Woodland: no room for formed troops.' },
+  vineyard: { name: 'Vineyard', text: 'Vines on stakes: an obstacle to formed troops.' },
+  pond: { name: 'Pond', text: 'Standing water: impassable.' },
+};
+
+/** Elevation landforms added to the smoothed base (tools/terrain.mjs). */
+export const LANDFORM_KINDS = ['hill', 'ridge', 'valley', 'bank'];
 
 /** The keys a battle.yaml may have at the top. */
 export const TOP_KEYS = ['id', 'name', 'war', 'step', 'start', 'end', 'view', 'sides', 'terrain', 'units', 'people', 'moments', 'notes', 'sources'];

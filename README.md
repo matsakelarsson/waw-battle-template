@@ -9,17 +9,20 @@ full-screen overlay. How to make one, and why it is built this way:
 
 What a battle site shows:
 
-- **The ground**: a hillshade and contour lines from 30 m elevation data, and
-  on top the features of the time drawn from period maps (woods, villages,
-  roads and their ditches, streams, windmills).
+- **The ground as it was**: what the troops walked and rode on (ploughland,
+  stubble, meadow, gardens, wet ground…), each with its own texture and a line
+  on what it meant for horse and foot; the relief as estimated for the battle
+  (never today's ground as it is); and the features of the time: woods,
+  streams, roads and their ditches, windmills, and towns drawn block by block
+  within their walls and gates.
 - **The units**, to scale: blocks in their side's colour, frontage across and
   depth along the way they face, with a NATO-style mark for the arm (a cross
   for foot, a slash for horse, a dot for guns) and their size above; ships as
   hulls, aircraft as planes. Engaged units are hatched, routed ones broken up,
   destroyed ones left as an outline. Where a unit went in the last half hour
   trails behind it, with chevrons while it moves.
-- **The people**: follow anyone and the map keeps them in view, draws the way
-  they went and lists what happened to them.
+- **The people**: follow anyone and the map keeps them at its centre, draws
+  the way they went and lists what happened to them; drag the map to let go.
 - **Time without steps**: World at War's dial, turning smoothly through the
   battle; drag it, flick it, swipe it, or play the battle.
 
@@ -40,10 +43,10 @@ node tools/serve.mjs         # http://localhost:8080/
 | File | What it is |
 | --- | --- |
 | `battle.yaml` | The battle: its sides, terrain, units, people, moments and sources (below) |
-| `terrain/` | The hillshade and contours made by `tools/terrain.mjs`, committed |
+| `terrain/` | The estimated relief's hillshade and contours, made by `tools/terrain.mjs`, committed |
 | `site/` | The page; it loads the dial, chevrons and colour tokens from World at War's `shared/v1/` |
 | `tools/compile.mjs` | Checks `battle.yaml` and compiles it to `dist/data/battle.json` |
-| `tools/terrain.mjs` | Copernicus GLO-30 tiles → `terrain/hillshade.png` and `terrain/terrain.json` |
+| `tools/terrain.mjs` | The estimated relief (Copernicus GLO-30, smoothed, plus landforms) → `terrain/hillshade.png` and `terrain/terrain.json` |
 | `tools/sync.mjs` | Copies a newer template's code into a battle repository |
 | `.github/workflows/pages.yml` | Tests, builds and deploys to GitHub Pages on every push to `main` |
 
@@ -58,11 +61,17 @@ Words follow World at War's glossary. Times are local clock times,
   battle opens on and the area `tools/terrain.mjs` covers (with a margin).
 - `sides`: `id`, `name`, `ink` (one of World at War's inks: `site/lists.js`),
   `polities` (World at War polity ids, optional).
-- `terrain`: `dem: true` once `terrain/` is made; `features`, each with
+- `terrain`: `relief` (below, "Terrain"); `ground`: a `default` `{ kind,
+  text, source }` for most of the field and `areas` that differ, each `{ kind,
+  name, polygon, text, source, estimate, why }` (kinds: `site/lists.js`,
+  `GROUND_KINDS`; `text` says what the going was like); `features`, each with
   `kind`, `name`, `source`, and by kind a `polygon` (or `polygons`), a `line`
-  (or `lines`, with an optional `width_m`), or a point `at`. Kinds:
-  `site/lists.js`, `TERRAIN_KINDS`. `from` and `until` (times) show a feature
-  only for part of the battle (a village set on fire).
+  (or `lines`, with an optional `width_m`), or a point `at` (kinds and their
+  shapes: `TERRAIN_KINDS`). A town is drawn from `block`s (one polygon per
+  block of houses, with its `settlement`), `street`s, a `square`, a `wall`
+  with `gate`s, a `moat`, and a `castle` and `church` (polygon or point).
+  `from` and `until` (times) show a feature only for part of the battle (a
+  village set on fire).
 - `units`: `id`, `side`, `name`, `short` (a label for when zoomed out),
   `type` and `echelon` (`site/lists.js`), `strength`, `commander` (a person's
   id), and a `track` of timed points: `{ t, at, facing, frontage_m, depth_m,
@@ -87,13 +96,31 @@ view and features without a source.
 
 ## Terrain
 
-`tools/terrain.mjs` uses the Copernicus GLO-30 digital surface model:
-© DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided
-under COPERNICUS by the European Union and ESA; all rights reserved. It is a
-surface model, so today's towns, woods, railway embankments and spoil heaps
-show in the hillshade: draw the period features over it, and say in the notes
-where today's ground differs from the battle's. On a flat field the relief is
-exaggerated (the factor is in `terrain/terrain.json`) so that low rises read.
+Today's ground is never drawn as it is: it has railway embankments, spoil
+heaps, buildings and new roads in it. `tools/terrain.mjs` estimates the ground
+at the time of the battle from `terrain.relief`:
+
+```yaml
+relief:
+  base_smoothing_m: 350   # keep only the broad lie of the land from today's elevation
+  exaggeration: 4         # so that the low rises of a plain read (default 4)
+  exclude:                # modern works, filled in from the ground round them
+    - { name: Railway embankment, polygon: [...], source: ..., why: ... }
+  landforms:              # from the sources, in metres above (or below) the smoothed base
+    - { kind: hill, name: ..., at: [lon, lat], height_m: 4, radius_m: 300, source: ... }
+    - { kind: ridge, line: [...], height_m: 2, width_m: 200, source: ... }
+    - { kind: valley, line: [...], depth_m: 1.5, width_m: 120, source: ... }
+    - { kind: bank, line: [...], height_m: 1, width_m: 15, source: ... }   # negative: a sunken road
+```
+
+The broad lie of the land changes little in centuries, so it is kept; what the
+sources tell (a windmill hill, a stream's valley, a causeway) is added; where
+they are silent, make a reasoned estimate, mark it `estimate: true` and say
+`why`. The method is shown in the site's key.
+
+Elevation: Copernicus GLO-30 digital surface model, © DLR e.V. 2010–2014 and
+© Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the
+European Union and ESA; all rights reserved.
 
 ## Licence
 
