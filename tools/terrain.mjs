@@ -216,7 +216,8 @@ for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
 
 // Contours at a round interval giving about a dozen levels, in lon/lat,
 // simplified to a third of a pixel.
-const interval = [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200].find((n) => relief / n <= 16) || 250;
+// terrain.relief.contour_interval_m sets it, for hilly ground where a dozen levels are too few.
+const interval = R.contour_interval_m > 0 ? R.contour_interval_m : [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200].find((n) => relief / n <= 16) || 250;
 const levels = [];
 for (let e = Math.ceil(min / interval) * interval; e <= max; e += interval) levels.push(Math.round(e * 10) / 10);
 const toLonLat = ([x, y]) => [Math.round((bbox[0] + (x / W) * (bbox[2] - bbox[0])) * 1e5) / 1e5, Math.round((bbox[3] - (y / H) * (bbox[3] - bbox[1])) * 1e5) / 1e5];

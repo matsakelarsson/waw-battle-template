@@ -113,6 +113,7 @@ at the time of the battle from `terrain.relief`:
 relief:
   base_smoothing_m: 350   # keep only the broad lie of the land from today's elevation
   exaggeration: 4         # so that the low rises of a plain read (default 4)
+  contour_interval_m: 10  # optional; by default a round interval giving about a dozen levels
   exclude:                # modern works, filled in from the ground round them
     - { name: Railway embankment, polygon: [...], source: ..., why: ... }
   landforms:              # from the sources, in metres above (or below) the smoothed base
