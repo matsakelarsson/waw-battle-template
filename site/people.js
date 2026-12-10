@@ -5,9 +5,23 @@
 // stays as a mark after.
 import { pathUntil, trackAt } from './battle-time.js';
 
-/** Where a person is at minute `m`, given where the units are; null before they appear. */
+const RIDE = 200;   // metres a minute: someone riding from one place to the next (12 km/h)
+
+/**
+ * Where a person is at minute `m`, given where the units are; null before they
+ * appear. Someone riding with a unit stays with it until it is time to ride
+ * to their next place, and then rides there at a horseman's pace, arriving on
+ * time; between two places given without a unit they move evenly.
+ */
 export function personAt(person, m, unitsById) {
-  return trackAt(person.track, m, placeFor(unitsById));
+  const place = placeFor(unitsById), tr = person.track;
+  const s = trackAt(tr, m, place);
+  if (!s) return null;
+  const p = tr[s.i], q = tr[s.i + 1];
+  if (!q || (!p.with && !q.with)) return s;
+  const a = place(p, m), b = place(q, m), d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const ride = Math.min(q.m - p.m, Math.max(3, d / RIDE)), f = Math.max(0, Math.min(1, (m - (q.m - ride)) / ride));
+  return { ...s, at: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], moving: f > 0 && f < 1 };
 }
 /** The way a person went up to minute `m`, in metres. */
 export function personPath(person, m, unitsById) {
@@ -53,6 +67,8 @@ export function drawPeople(ctx, people, m, cam, col, ink, unitsById, followed) {
       ctx.beginPath(); ctx.moveTo(ex - 5, ey - 5); ctx.lineTo(ex + 5, ey + 5); ctx.moveTo(ex + 5, ey - 5); ctx.lineTo(ex - 5, ey + 5); ctx.stroke();
       ctx.globalAlpha = 1;
     }
+    // Gone from the field (carried off, rode away): no longer drawn.
+    if (p.events.some((e) => e.kind === 'leaves' && e.m <= m) && p.id !== followed) continue;
     const [x, y] = cam.toScreen(s.at);
     // Off to one side of the unit they ride with, so both can be seen.
     const ridingWith = p.track[s.i]?.with;

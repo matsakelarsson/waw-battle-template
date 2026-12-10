@@ -98,7 +98,7 @@ const dial = new Dial($('dial'), {
 dial.setRange(battle.start, battle.end);
 dial.setBars(battle.moments.map((mo, i) => ({ a: mo.m, b: (battle.moments[i + 1]?.m ?? battle.end) - 2 })));
 
-function setTime(v, { fromPlay = false } = {}) {
+function setTime(v) {
   m = Math.max(battle.start, Math.min(battle.end, v));
   $('clock').textContent = clock(m);
   const words = airWords(battle.weather, m);
@@ -107,7 +107,6 @@ function setTime(v, { fromPlay = false } = {}) {
   if (mo !== moment) {
     moment = mo;
     renderMoment(battle, mo);
-    if (mo?.view && !cam.byHand && !followed && (fromPlay || !dial.raf)) cam.go(cam.framing(mo.view.center, mo.view.size));
   }
   renderEvents(battle, followed, m);
   closePop();
@@ -117,8 +116,6 @@ let hashT = 0;
 function settled() {
   clearTimeout(hashT);
   hashT = setTimeout(writeHash, 250);
-  // Let go between moments: frame the moment now, if the reader has not moved the map.
-  if (moment?.view && !cam.byHand && !followed) cam.go(cam.framing(moment.view.center, moment.view.size));
 }
 function writeHash() {
   const parts = [`#/t/${clock(m).replace(' +', '+')}`];
@@ -141,7 +138,7 @@ function setPlaying(on) {
     const dt = Math.min(0.1, (t - lastT) / 1000); lastT = t;
     const v = Math.min(battle.end, m + dt * Number($('speed').value));
     dial.setValue(v, { animate: false });
-    setTime(v, { fromPlay: true });
+    setTime(v);
     if (v >= battle.end) { setPlaying(false); return; }
     playing = requestAnimationFrame(tick);
   };
@@ -236,6 +233,9 @@ function applyHash({ now = false } = {}) {
   // A jump: no spin, so the moment there frames the map at once.
   dial.setValue(v, { animate: false });
   setTime(v);
+  // The camera moves only when asked: on opening, to the moment opened at; after that, only to follow someone.
+  const mo = momentAt(battle.moments, v);
+  if (now && !who && mo?.view) cam.go(cam.framing(mo.view.center, mo.view.size), true);
   if (who !== followed) follow(who, { now });
 }
 window.addEventListener('hashchange', () => applyHash());

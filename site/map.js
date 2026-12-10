@@ -130,6 +130,54 @@ export class Camera {
   }
 }
 
+/** A hill along a crest (screen points), `w` px across. */
+function drawHill(ctx, pts, w, col) {
+  if (w < 6) return;
+  // Points along the crest, about a fifth of the width apart.
+  const crest = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], n = Math.max(1, Math.ceil(Math.hypot(x1 - x0, y1 - y0) / (w / 5)));
+    for (let k = 1; k <= n; k++) crest.push([x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n]);
+  }
+  const blob = (x, y, r, color, a) => {
+    const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+    g.addColorStop(0, `rgba(${color},${a})`); g.addColorStop(1, `rgba(${color},0)`);
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  };
+  ctx.save();
+  const a = Math.min(0.16, 1.1 / crest.length + 0.05);
+  for (const [x, y] of crest) blob(x + w * 0.14, y + w * 0.14, w * 0.5, '110,80,45', a);
+  for (const [x, y] of crest) blob(x - w * 0.1, y - w * 0.1, w * 0.38, '255,252,238', a * 2.2);
+  // Form lines: the outline of the crest widened, twice.
+  ctx.strokeStyle = col.contour; ctx.lineWidth = 1; ctx.setLineDash([4, 3]);
+  for (const k of [0.28, 0.5]) {
+    const ring = outline(crest, w * k);
+    ctx.globalAlpha = k < 0.4 ? 1 : 0.7;
+    ctx.beginPath(); ring.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.closePath(); ctx.stroke();
+  }
+  ctx.restore();
+}
+/** The outline of a line widened by r on each side, with round ends. */
+function outline(pts, r) {
+  const left = [], right = [], n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const [ax, ay] = pts[Math.max(0, i - 1)], [bx, by] = pts[Math.min(n - 1, i + 1)], L = Math.hypot(bx - ax, by - ay) || 1;
+    const nx = -(by - ay) / L, ny = (bx - ax) / L;
+    // A gentle, fixed wobble, so the sides read as ground rather than a drawn shape (none at the ends, where the caps join).
+    const ends = Math.min(1, Math.min(i, n - 1 - i) / 3), wl = 1 + ends * (0.12 * Math.sin(i * 0.9 + 1) + 0.06 * Math.sin(i * 2.3)), wr = 1 + ends * (0.1 * Math.sin(i * 0.7 + 4) + 0.07 * Math.sin(i * 1.9 + 2));
+    left.push([pts[i][0] + nx * r * wl, pts[i][1] + ny * r * wl]); right.push([pts[i][0] - nx * r * wr, pts[i][1] - ny * r * wr]);
+  }
+  // Round ends: half circles from one side to the other, round the far side of each end.
+  const cap = (c, from, to) => { const out = []; for (let k = 1; k < 12; k++) { const t = from + ((to - from) * k) / 12; out.push([c[0] + Math.cos(t) * r, c[1] + Math.sin(t) * r]); } return out; };
+  const ang = (c, p) => Math.atan2(p[1] - c[1], p[0] - c[0]);
+  const end = pts[n - 1], start = pts[0];
+  const [ex, ey] = [end[0] - pts[n - 2][0], end[1] - pts[n - 2][1]], [sx, sy] = [pts[1][0] - start[0], pts[1][1] - start[1]];
+  // Turn from the left side through the forward direction to the right side.
+  const sweep = (c, a, dir) => { let d = Math.atan2(dir[1], dir[0]) - a; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI; return a + 2 * d; };
+  const ea = ang(end, left[n - 1]), sa = ang(start, right[0]);
+  return [...left, ...cap(end, ea, sweep(end, ea, [ex, ey])), ...right.slice().reverse(), ...cap(start, sa, sweep(start, sa, [-sx, -sy]))];
+}
+
 const HIDDEN_LABELS = new Set(['block', 'street', 'square', 'gate', 'church', 'castle', 'moat', 'wall', 'building']);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
@@ -193,6 +241,9 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
     }
     ctx.globalAlpha = 1;
   }
+  // Hills drawn along their crest: lit from the north-west, in shadow to the
+  // south-east, with faint form lines round them.
+  for (const f of terrain.features) if (f.kind === 'hill' && f.lines && visible(f)) for (const line of f.lines) drawHill(ctx, line.map(T), (f.width || 300) * cam.scale, col);
   areas('woods', woods(ctx, col), col.woodsEdge, 1);
   areas('town', col.village, col.building, 1.2);
   areas('village', col.village, col.building, 0.8);
@@ -299,7 +350,7 @@ export function drawTerrainLabels(ctx, cam, terrain, m, col, which, taken = []) 
   for (const [name, e] of places) labels.push({ kind: blockCount.get(name) > 12 ? 'town' : 'village', name, label: [e.x / e.n, e.y / e.n] });
   for (const f of labels) {
     // Inside towns only the town's name; the rest show when tapped.
-    if (!f.name || !visible(f) || HIDDEN_LABELS.has(f.kind)) continue;
+    if (!f.name || !visible(f) || HIDDEN_LABELS.has(f.kind) || f.named === false) continue;
     const place = f.kind === 'town' || f.kind === 'village';
     if ((which === 'places') !== place) continue;
     const big = f.kind === 'town' || f.kind === 'hill' || f.kind === 'river';

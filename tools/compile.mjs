@@ -86,6 +86,7 @@ export function compileBattle(b, { terrain = null } = {}) {
       if (f.width_m) out.width = f.width_m;
     } else out.at = place(f.at, where);
     if (f.text) out.text = f.text;
+    if (f.named === false) out.named = false;   // drawn without its name (tap it for the name)
     if (f.settlement) out.settlement = f.settlement;
     if (f.from) out.from = time(f.from, where);
     if (f.until) out.until = time(f.until, where);

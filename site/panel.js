@@ -68,7 +68,7 @@ export function renderNotes(battle, terrainSource) {
 
 const BUILT = { block: 'Houses', square: 'Market square', castle: 'Castle', church: 'Church', building: 'Building' };
 /** The pop-up for a spot of ground (metres): the building there, or what the ground was. */
-const KIND_NAMES = { gate: 'Gate', church: 'Church', castle: 'Castle', windmill: 'Windmill', monument: 'Monument', wall: 'Wall', moat: 'Moat', road: 'Road', track: 'Track', street: 'Street', ditch: 'Ditch', stream: 'Stream', river: 'River', hedge: 'Hedge', earthwork: 'Earthwork' };
+const KIND_NAMES = { hill: 'Hill', gate: 'Gate', church: 'Church', castle: 'Castle', windmill: 'Windmill', monument: 'Monument', wall: 'Wall', moat: 'Moat', road: 'Road', track: 'Track', street: 'Street', ditch: 'Ditch', stream: 'Stream', river: 'River', hedge: 'Hedge', earthwork: 'Earthwork' };
 const lineDistance = ([x, y], line) => {
   let best = Infinity;
   for (let k = 1; k < line.length; k++) {
@@ -87,7 +87,7 @@ export function groundPop(battle, pt, m, near = 20) {
   };
   const point = battle.terrain.features.filter((f) => f.at && visible(f) && f.kind !== 'hill').map((f) => [f, Math.hypot(f.at[0] - pt[0], f.at[1] - pt[1])]).filter(([, d]) => d < near).sort((a, b) => a[1] - b[1])[0];
   if (point) return named(point[0]);
-  const line = battle.terrain.features.filter((f) => f.lines && visible(f) && f.kind !== 'street').map((f) => [f, Math.min(...f.lines.map((l) => lineDistance(pt, l)))]).filter(([f, d]) => d < Math.max(near * 0.6, (f.width || 0) / 2)).sort((a, b) => a[1] - b[1])[0];
+  const line = battle.terrain.features.filter((f) => f.lines && visible(f) && f.kind !== 'street').map((f) => [f, Math.min(...f.lines.map((l) => lineDistance(pt, l)))]).filter(([f, d]) => d < Math.max(near * 0.6, (f.width || 0) / (f.kind === 'hill' ? 4 : 2))).sort((a, b) => a[1] - b[1])[0];
   if (line) return named(line[0]);
   const built = [...battle.terrain.features].reverse().find((f) => BUILT[f.kind] && f.polygons && visible(f) && insidePolygons(pt, f.polygons))
     || [...battle.terrain.features].reverse().find((f) => (f.kind === 'woods' || f.kind === 'water' || f.kind === 'marsh' || f.kind === 'village' || f.kind === 'town') && f.polygons && visible(f) && insidePolygons(pt, f.polygons));

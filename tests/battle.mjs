@@ -95,3 +95,16 @@ test('the weather compiles: light, haze, fires; bad values are errors', async ()
   const e = compileBattle(bad).errors;
   assert.ok(e.some((x) => x.includes('amount from 0')) && e.some((x) => x.includes('unknown key rain')), JSON.stringify(e));
 });
+
+test('someone riding with a unit stays with it, then rides to their next place in time', async () => {
+  const { personAt } = await import('../site/people.js');
+  const units = new Map([
+    ['a', { id: 'a', track: [{ m: 0, at: [0, 0] }] }],
+    ['b', { id: 'b', track: [{ m: 0, at: [2000, 0] }] }],
+  ]);
+  const p = { track: [{ m: 0, with: 'a' }, { m: 100, with: 'b' }] };
+  assert.deepEqual(personAt(p, 50, units).at, [0, 0]);   // still with a, not halfway
+  assert.deepEqual(personAt(p, 90, units).at, [0, 0]);   // 2 km at 200 m a minute: sets off at 90
+  assert.deepEqual(personAt(p, 95, units).at, [1000, 0]);
+  assert.deepEqual(personAt(p, 100, units).at, [2000, 0]);
+});

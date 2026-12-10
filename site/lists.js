@@ -48,7 +48,7 @@ export const PERSON_EVENTS = ['wounded', 'killed', 'captured', 'command', 'arriv
 export const TERRAIN_KINDS = {
   woods: ['area'], village: ['area'], town: ['area'], building: ['area'], block: ['area'], square: ['area'], fields: ['area'], marsh: ['area'], water: ['area'],
   road: ['line'], track: ['line'], street: ['line'], ditch: ['line'], stream: ['line'], river: ['line'], wall: ['line'], moat: ['line'], hedge: ['line'], earthwork: ['line'],
-  hill: ['label'], windmill: ['point'], church: ['point', 'area'], castle: ['point', 'area'], monument: ['point'], gate: ['point'],
+  hill: ['label', 'line'], windmill: ['point'], church: ['point', 'area'], castle: ['point', 'area'], monument: ['point'], gate: ['point'],
 };
 
 /**

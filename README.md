@@ -83,11 +83,13 @@ Words follow World at War's glossary. Times are local clock times,
 - `people`: `id`, `name`, `role`, `side`, and a `track` of `{ t, at }` or
   `{ t, with: <unit id> }` (riding with a unit, wherever it goes); `events`:
   `{ t, kind, text, at }`, kinds `wounded`, `killed`, `captured`, `command`,
-  `arrives`, `leaves`. An event with `at` is marked on the map.
+  `arrives`, `leaves`. An event with `at` is marked on the map; after `leaves`
+  the person is no longer drawn (unless followed).
 - `moments`: the story, `{ t, title, body: [paragraphs], facts: [[label,
   value]], view: { center, size_km } }`. The panel tells the latest moment at
-  or before the time on the dial; `view` frames the map when it is reached,
-  unless the reader has moved the map or follows someone.
+  or before the time on the dial; `view` frames the map when the site opens at
+  that moment. After that the map moves only when the reader moves it or
+  follows someone.
 - `weather` (optional): `text` and `source` for the key; `light: { first,
   last }` (times of first and last light: the map warms at dawn, dims at dusk
   and darkens after); `haze: [{ t, amount }]` (0 clear to 1 thick, straight
