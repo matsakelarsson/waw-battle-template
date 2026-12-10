@@ -88,6 +88,13 @@ Words follow World at War's glossary. Times are local clock times,
   value]], view: { center, size_km } }`. The panel tells the latest moment at
   or before the time on the dial; `view` frames the map when it is reached,
   unless the reader has moved the map or follows someone.
+- `weather` (optional): `text` and `source` for the key; `light: { first,
+  last }` (times of first and last light: the map warms at dawn, dims at dusk
+  and darkens after); `haze: [{ t, amount }]` (0 clear to 1 thick, straight
+  between the times given); `wind: { from, kmh }` (degrees it blows from;
+  leave it out if not known, and smoke spreads where it rose); `fires: [{
+  name, at, radius_m, from, until, text }]` (a glow and a plume of smoke).
+  Gun smoke needs no data: it rises wherever a unit that fires is `engaged`.
 - `notes`, `sources`: `[{ title, url }]`.
 
 `npm run build` stops on errors (a unit on an unknown side, a track out of

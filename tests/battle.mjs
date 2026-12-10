@@ -67,3 +67,31 @@ test('a bad battle gives errors that say where', () => {
     assert.ok(errors.some((e) => e.includes(want)), `expected an error with "${want}" in ${JSON.stringify(errors)}`);
   }
 });
+
+test('the weather compiles: light, haze, fires; bad values are errors', async () => {
+  const base = {
+    id: 'x', name: 'X', start: '1700-01-01T09:00', end: '1700-01-01T12:00', view: { center: [0, 0], size_km: [2, 2] },
+    sides: [{ id: 'a', name: 'A', ink: 'blue' }, { id: 'b', name: 'B', ink: 'red' }],
+    moments: [{ t: '1700-01-01T09:00', title: 'T', body: ['x'] }], sources: [{ title: 's' }],
+    weather: {
+      light: { first: '1700-01-01T08:00', last: '1700-01-01T16:00' },
+      haze: [{ t: '1700-01-01T11:00', amount: 0.2 }, { t: '1700-01-01T09:00', amount: 0.6 }],
+      fires: [{ name: 'Mill', at: [0.001, 0], radius_m: 50, from: '1700-01-01T10:00' }],
+    },
+  };
+  const { battle, errors } = compileBattle(base);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(battle.weather.light, { first: 480, last: 960 });
+  assert.deepEqual(battle.weather.haze.map((h) => h.m), [540, 660]);
+  assert.equal(battle.weather.fires[0].from, 600);
+  const { lightAt, airWords } = await import('../site/sky.js');
+  {
+    assert.equal(lightAt(battle.weather.light, 720), null);
+    assert.ok(lightAt(battle.weather.light, 1000).a > 0.4);
+    assert.equal(airWords(battle.weather, 540), 'thick haze');
+  }
+  const bad = structuredClone(base);
+  bad.weather.haze[0].amount = 3; bad.weather.rain = true;
+  const e = compileBattle(bad).errors;
+  assert.ok(e.some((x) => x.includes('amount from 0')) && e.some((x) => x.includes('unknown key rain')), JSON.stringify(e));
+});

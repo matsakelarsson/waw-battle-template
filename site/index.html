@@ -37,9 +37,11 @@
       <div class="mapctl">
         <button type="button" id="zoomIn" class="iconbtn" aria-label="Zoom in" title="Zoom in">+</button>
         <button type="button" id="zoomOut" class="iconbtn" aria-label="Zoom out" title="Zoom out">−</button>
+        <button type="button" id="airToggle" class="iconbtn" aria-pressed="true" aria-label="Smoke and haze" title="Smoke and haze"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 17h10a3.5 3.5 0 0 0 .4-7A5 5 0 0 0 8 9.2 4 4 0 0 0 7 17z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/></svg></button>
         <button type="button" id="frame" class="iconbtn" aria-label="Show the whole battlefield" title="Show the whole battlefield"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2"/></svg></button>
       </div>
       <div class="pop" id="pop" role="dialog" aria-label="Unit" hidden></div>
+      <p class="airwords" id="airWords" hidden></p>
       <p class="scalebar" id="scalebar" aria-hidden="true"><span></span><b></b></p>
     </div>
     <div class="timebar">

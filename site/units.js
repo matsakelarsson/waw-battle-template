@@ -26,43 +26,80 @@ export function placeUnits(units, m, cam) {
 }
 const latest = (track, m, key) => { let v; for (const p of track) { if (p.m > m) break; if (p[key] != null) v = p[key]; } return v; };
 
-/** Draw the units: trails first, then blocks, then their labels. `ink(side)` is a side's colour. */
-export function drawUnits(ctx, placed, m, cam, col, ink, { moveMarks, focus } = {}) {
-  // Where each unit went in the last half hour: a fading line, with chevrons while it moves.
-  const moves = [];
+/** Draw the units: where they went lately, then the blocks. Labels are drawn after the air (drawUnitLabels). */
+export function drawUnits(ctx, placed, m, cam, col, ink, { focus } = {}) {
+  // Where each unit went in the last half hour: a trail that narrows and fades
+  // behind it, with two chevrons just behind a unit on the move.
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (const p of placed) {
     const recent = p.u.track.filter((q) => q.m > m - 30 && q.m <= m);
     if (!p.s.moving && !recent.length) continue;
     const pts = pathUntil(p.u.track.filter((q, i, a) => q.m >= m - 30 || (a[i + 1] && a[i + 1].m > m - 30)), m).map((q) => cam.toScreen(q));
-    if (pts.length < 2) continue;
-    ctx.strokeStyle = ink(p.u.side); ctx.globalAlpha = 0.35; ctx.lineWidth = 2; ctx.setLineDash(p.kind === 'ship' ? [] : [3, 3]);
-    ctx.beginPath(); pts.forEach(([x, y], i) => (i ? ctx.lineTo(x, y) : ctx.moveTo(x, y))); ctx.stroke();
-    ctx.setLineDash([]); ctx.globalAlpha = 1;
-    if (p.s.moving && moveMarks) moves.push({ side: p.u.side, pieces: [pts], gap: 12 });
-  }
-  if (moves.length && moveMarks) {
-    const marks = moveMarks(moves, { w: cam.w, h: cam.h }, 3);
-    marks.forEach((d, i) => { if (!d) return; ctx.strokeStyle = ink(moves[i].side); ctx.lineWidth = 1.4; ctx.globalAlpha = 0.8; ctx.stroke(new Path2D(d)); });
+    const trail = resample(pts, 6);
+    if (trail.length < 2) continue;
+    const color = ink(p.u.side), n = trail.length, wide = Math.min(3.5, Math.max(1.5, p.d * 0.25));
+    ctx.strokeStyle = color;
+    for (let k = 1; k < n; k++) {
+      const f = k / (n - 1);
+      ctx.globalAlpha = 0.04 + 0.32 * f * f; ctx.lineWidth = 0.8 + wide * f;
+      ctx.beginPath(); ctx.moveTo(trail[k - 1][0], trail[k - 1][1]); ctx.lineTo(trail[k][0], trail[k][1]); ctx.stroke();
+    }
+    if (p.s.moving && p.kind === 'land') {
+      const [hx, hy] = trail[n - 1], [bx, by] = trail[Math.max(0, n - 3)], a = Math.atan2(hy - by, hx - bx);
+      ctx.globalAlpha = 0.85; ctx.lineWidth = 1.8;
+      for (const back of [p.d / 2 + 7, p.d / 2 + 14]) {
+        const cx = hx - Math.cos(a) * back, cy = hy - Math.sin(a) * back, k = 4.5;
+        ctx.beginPath();
+        ctx.moveTo(cx - Math.cos(a - 0.7) * k, cy - Math.sin(a - 0.7) * k); ctx.lineTo(cx, cy); ctx.lineTo(cx - Math.cos(a + 0.7) * k, cy - Math.sin(a + 0.7) * k);
+        ctx.stroke();
+      }
+    }
     ctx.globalAlpha = 1;
   }
-  for (const p of placed) drawUnit(ctx, p, col, ink(p.u.side), p.u.id === focus);
-  // Labels where there is room: short names always, full names once zoomed in.
+  for (const p of placed) drawUnit(ctx, p, col, ink(p.u.side), p.u.id === focus, m);
+}
+
+/** A polyline in screen space, cut into pieces about `step` px long. */
+function resample(pts, step) {
+  const out = [pts[0]];
+  for (let i = 1; i < pts.length; i++) {
+    const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], L = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(L / step);
+    for (let k = 1; k <= n; k++) out.push([x0 + ((x1 - x0) * k) / n, y0 + ((y1 - y0) * k) / n]);
+  }
+  return out;
+}
+
+/**
+ * Names beside the units, where there is room: short names, full names once
+ * zoomed in. `taken` collects the boxes used (so later labels keep clear).
+ */
+export function drawUnitLabels(ctx, placed, cam, col, taken = []) {
+  for (const p of placed) { const r = Math.max(p.w, p.d) / 2; taken.push([p.x - r, p.y - r, p.x + r, p.y + r]); }
   ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   ctx.font = `500 11px ${col.body}`;
-  const taken = [];
+  const blocks = taken.length;
   for (const p of placed) {
     if (p.s.state === 'destroyed') continue;
     const text = cam.scale > (cam.w < 600 ? 1 : 0.6) || !p.u.short ? (cam.scale > 0.2 ? p.u.name : '') : p.u.short;
     if (!text) continue;
-    const r = Math.max(p.w, p.d) / 2 + 4, x = p.x + r, y = p.y, tw = ctx.measureText(text).width;
-    if (taken.some((b) => x < b[2] && x + tw > b[0] && y - 7 < b[3] && y + 7 > b[1])) continue;
-    taken.push([x, y - 7, x + tw, y + 7]);
-    ctx.strokeStyle = col.halo; ctx.lineWidth = 3; ctx.strokeText(text, x, y);
+    const r = Math.max(p.w, p.d) / 2 + 4, tw = ctx.measureText(text).width;
+    // To the right, else to the left, else below; never over another label.
+    const spots = [[p.x + r, p.y], [p.x - r - tw, p.y], [p.x - tw / 2, p.y + r + 6]];
+    const fits = ([x, y]) => !taken.slice(blocks).some((b) => x < b[2] && x + tw > b[0] && y - 7 < b[3] && y + 7 > b[1])
+      && !taken.slice(0, blocks).some((b) => x < b[2] - 2 && x + tw > b[0] + 2 && y - 5 < b[3] - 2 && y + 5 > b[1] + 2);
+    const at = spots.find(fits);
+    if (!at) continue;
+    const [x, y] = at;
+    taken.push([x - 2, y - 7, x + tw + 2, y + 7]);
+    ctx.globalAlpha = p.s.state === 'routed' ? 0.7 : 1;
+    ctx.strokeStyle = col.halo; ctx.lineWidth = 3.5; ctx.strokeText(text, x, y);
     ctx.fillStyle = col.ink; ctx.fillText(text, x, y);
+    ctx.globalAlpha = 1;
   }
+  return taken;
 }
 
-function drawUnit(ctx, p, col, color, focused) {
+function drawUnit(ctx, p, col, color, focused, m) {
   const { s, x, y, w, d, kind } = p;
   const state = s.state;
   ctx.save();
@@ -76,8 +113,9 @@ function drawUnit(ctx, p, col, color, focused) {
       for (const [ox, oy, k] of [[-0.3, 0.1, 0.4], [0.05, -0.15, 0.35], [0.32, 0.2, 0.3]]) ctx.fillRect(ox * w - (k * w) / 2, oy * d - (k * d) / 1.2, k * w, k * d * 1.6);
     } else {
       ctx.fillStyle = state === 'destroyed' ? 'transparent' : color;
-      ctx.globalAlpha *= state === 'destroyed' ? 1 : 0.88;
+      if (state !== 'destroyed') { ctx.shadowColor = col.dark ? 'rgba(0,0,0,0.6)' : 'rgba(60,40,20,0.35)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1.5; }
       ctx.fillRect(-w / 2, -d / 2, w, d);
+      ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
       ctx.globalAlpha = state === 'destroyed' ? 0.5 : 1;
       ctx.strokeStyle = state === 'destroyed' ? color : col.surface; ctx.lineWidth = 1; ctx.setLineDash(state === 'destroyed' ? [2, 2] : []);
       ctx.strokeRect(-w / 2, -d / 2, w, d); ctx.setLineDash([]);
@@ -90,8 +128,15 @@ function drawUnit(ctx, p, col, color, focused) {
         ctx.strokeStyle = col.surface; ctx.globalAlpha = 0.55; ctx.lineWidth = 1;
         ctx.beginPath(); for (let k = -d; k < w + d; k += 4) { ctx.moveTo(-w / 2 + k, -d / 2); ctx.lineTo(-w / 2 + k - d, d / 2); } ctx.stroke();
         ctx.restore();
-        ctx.fillStyle = col.fire; ctx.globalAlpha = 0.9;
-        for (let k = -w / 2 + 3; k < w / 2; k += 7) { ctx.beginPath(); ctx.arc(k, -d / 2 - 2.5, 1.4, 0, Math.PI * 2); ctx.fill(); }
+        // The firing line: flashes along the front that come and go with the minute.
+        ctx.fillStyle = col.fire;
+        const tick = Math.floor(m * 4), big = p.u.type === 'artillery';
+        for (let k = -w / 2 + 3, j = 0; k < w / 2; k += big ? 9 : 6, j++) {
+          const on = ((j * 7919 + tick * 104729) % 13) / 13;
+          if (on > 0.55) continue;
+          ctx.globalAlpha = 0.6 + on * 0.7;
+          ctx.beginPath(); ctx.arc(k, -d / 2 - 2.5, big ? 2.4 : 1.5, 0, Math.PI * 2); ctx.fill();
+        }
         ctx.globalAlpha = 1;
       }
       if (state !== 'destroyed') glyph(ctx, UNIT_TYPES[p.u.type].glyph, w, d, col.surface);

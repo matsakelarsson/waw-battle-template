@@ -6,8 +6,9 @@
 // ?theme=light|dark sets the theme.
 import { clock, parseClock } from './battle-time.js';
 import { WAW } from './lists.js';
-import { Camera, drawTerrain, mapColors, scaleBar } from './map.js';
-import { drawUnits, placeUnits, unitAt } from './units.js';
+import { Camera, drawTerrain, drawTerrainLabels, mapColors, scaleBar } from './map.js';
+import { drawUnitLabels, drawUnits, placeUnits, unitAt } from './units.js';
+import { airWords, drawAir, drawFlames, drawSmoke } from './sky.js';
 import { drawPeople, personAt, personAtScreen } from './people.js';
 import { groundPop, momentAt, renderEvents, renderLegend, renderMoment, renderNotes, renderPeople, unitPop } from './panel.js';
 import { clearGroundCache } from './ground.js';
@@ -16,7 +17,7 @@ import { clearGroundCache } from './ground.js';
 // World at War build when one is running on port 8000 (tools/serve.mjs says so).
 const local = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('localshared');
 const SHARED = local ? 'http://localhost:8000/shared/v1/' : `${WAW}shared/v1/`;
-const [{ Dial }, { moveMarks }] = await Promise.all([import(`${SHARED}dial.js`), import(`${SHARED}move-marks.js`)]);
+const { Dial } = await import(`${SHARED}dial.js`);
 
 const $ = (id) => document.getElementById(id);
 const root = document.documentElement;
@@ -41,7 +42,7 @@ const ink = (side) => {
 };
 
 // State: the minute shown, who is followed, and the moment told.
-let m = battle.start, followed = null, moment = null, placedUnits = [], placedPeople = [], focus = null;
+let m = battle.start, followed = null, moment = null, placedUnits = [], placedPeople = [], focus = null, air = true;
 
 const canvas = $('map'), ctx = canvas.getContext('2d');
 const cam = new Camera(canvas, () => draw());
@@ -57,8 +58,15 @@ function draw() {
   ctx.clearRect(0, 0, cam.w, cam.h);
   drawTerrain(ctx, cam, battle.terrain, m, col, hillshade, root);
   placedUnits = placeUnits(battle.units, m, cam);
-  drawUnits(ctx, placedUnits, m, cam, col, ink, { moveMarks, focus });
+  drawUnits(ctx, placedUnits, m, cam, col, ink, { focus });
+  // The air over the units (smoke, haze, the light), then people and names on top, legible.
+  if (air) { drawSmoke(ctx, cam, battle, m, col); drawAir(ctx, cam, battle, m, col); }
+  drawFlames(ctx, cam, battle, m);
   placedPeople = drawPeople(ctx, battle.people, m, cam, col, ink, unitsById, followed);
+  const taken = placedPeople.map((q) => [q.x - q.r, q.y - q.r, q.x + q.r, q.y + q.r]);
+  drawTerrainLabels(ctx, cam, battle.terrain, m, col, 'places', taken);
+  drawUnitLabels(ctx, placedUnits, cam, col, taken);
+  drawTerrainLabels(ctx, cam, battle.terrain, m, col, 'rest', taken);
   const bar = scaleBar(cam);
   $('scalebar').firstElementChild.style.width = `${bar.px}px`;
   $('scalebar').lastElementChild.textContent = bar.label;
@@ -82,6 +90,8 @@ dial.setBars(battle.moments.map((mo, i) => ({ a: mo.m, b: (battle.moments[i + 1]
 function setTime(v, { fromPlay = false } = {}) {
   m = Math.max(battle.start, Math.min(battle.end, v));
   $('clock').textContent = clock(m);
+  const words = airWords(battle.weather, m);
+  $('airWords').textContent = words; $('airWords').hidden = !words;
   const mo = momentAt(battle.moments, m);
   if (mo !== moment) {
     moment = mo;
@@ -183,6 +193,9 @@ document.addEventListener('keydown', (e) => {
   if (root.classList.contains('embed') && window.parent !== window) window.parent.postMessage({ type: 'waw-battle-close' }, '*');
 });
 $('zoomIn').addEventListener('click', () => cam.zoomAt(1.6));
+// Smoke and haze can be switched off, to see every unit clearly.
+const airBtn = $('airToggle');
+airBtn.addEventListener('click', () => { air = !air; airBtn.setAttribute('aria-pressed', String(air)); draw(); });
 $('zoomOut').addEventListener('click', () => cam.zoomAt(1 / 1.6));
 $('frame').addEventListener('click', () => { cam.byHand = false; follow(null); writeHash(); cam.go(cam.framing([0, 0], battle.view.size)); });
 

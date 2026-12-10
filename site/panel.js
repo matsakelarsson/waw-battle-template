@@ -54,7 +54,9 @@ export function renderLegend(battle) {
     const text = k === g.default?.kind ? g.default.text : GROUND_KINDS[k].text;
     return `<li><img src="${groundSwatch(k, document.documentElement)}" alt=""><span><b>${esc(groundName(k))}</b>${k === g.default?.kind ? ' (most of the field)' : ''}: ${esc(text)}</span></li>`;
   }).join('')}</ul><p class="keynote">Tap the map for what the ground was at that spot.${battle.terrain.hillshade?.method ? ` ${esc(battle.terrain.hillshade.method)}` : ''}</p>` : '';
-  $('legend').innerHTML = `${ground}<h3>Map key</h3><ul class="keys">${sides}</ul><ul class="keys">${kinds}</ul><ul class="keys">${states}</ul><p class="keynote">Blocks are drawn to scale where the sources give a frontage, and never smaller than can be seen; their heavier edge is their front. Marks above them give their size (X brigade, ||| regiment).</p>`;
+  const w = battle.weather;
+  const air = w && (w.text || w.fires?.length) ? `<h3>The air</h3>${w.text ? `<p class="keynote">${esc(w.text)}</p>` : ''}${w.fires.map((f) => `<p class="keynote"><b>${esc(f.name)}</b>${f.text ? `: ${esc(f.text)}` : ''}</p>`).join('')}<p class="keynote">Gun smoke rises wherever a unit is engaged; the cloud button over the map switches smoke and haze off.</p>` : '';
+  $('legend').innerHTML = `${ground}${air}<h3>Map key</h3><ul class="keys">${sides}</ul><ul class="keys">${kinds}</ul><ul class="keys">${states}</ul><p class="keynote">Blocks are drawn to scale where the sources give a frontage, and never smaller than can be seen; their heavier edge is their front. Marks above them give their size (X brigade, ||| regiment).</p>`;
 }
 
 export function renderNotes(battle, terrainSource) {

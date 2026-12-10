@@ -272,8 +272,17 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
       ctx.beginPath(); ctx.moveTo(x - 3, y + 4); ctx.lineTo(x - 1.5, y - 6); ctx.lineTo(x + 1.5, y - 6); ctx.lineTo(x + 3, y + 4); ctx.closePath(); ctx.fill();
     }
   }
-  // Names, with a halo; small things only once zoomed in. A settlement drawn
-  // from blocks is named at their middle.
+}
+
+/**
+ * The names on the map, with a halo; small things only once zoomed in. A
+ * settlement drawn from blocks is named at their middle. `which` is 'places'
+ * (towns and villages, drawn before the units' names) or 'rest' (drawn after,
+ * where they do not cover a unit or its name); `taken` holds the boxes in use.
+ */
+export function drawTerrainLabels(ctx, cam, terrain, m, col, which, taken = []) {
+  const T = (p) => cam.toScreen(p);
+  const visible = (f) => f.from == null || f.from <= m ? (f.until == null || m < f.until) : false;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
   const named = new Set(terrain.features.filter((f) => f.kind === 'town' || f.kind === 'village').map((f) => f.name));
   const places = new Map();
@@ -291,6 +300,8 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
   for (const f of labels) {
     // Inside towns only the town's name; the rest show when tapped.
     if (!f.name || !visible(f) || HIDDEN_LABELS.has(f.kind)) continue;
+    const place = f.kind === 'town' || f.kind === 'village';
+    if ((which === 'places') !== place) continue;
     const big = f.kind === 'town' || f.kind === 'hill' || f.kind === 'river';
     if (!big && cam.scale < 0.12 && f.kind !== 'village') continue;
     let at;
@@ -300,6 +311,10 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
     else { const l = f.lines[0]; at = T(l[Math.floor(l.length * (f.kind === 'road' ? 0.3 : 0.5))]); }   // a road's name out on the open road, not in a town
     if (f.at && f.kind !== 'hill') at = [at[0], at[1] + 12];
     if (at[0] < -50 || at[0] > cam.w + 50 || at[1] < -20 || at[1] > cam.h + 20) continue;
+    ctx.font = `${f.kind === 'town' ? 600 : 500} ${f.kind === 'town' ? 14 : 12}px ${col.body}`;
+    const tw = ctx.measureText(f.name).width, box = [at[0] - tw / 2 - 2, at[1] - 8, at[0] + tw / 2 + 2, at[1] + 8];
+    if (taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
+    taken.push(box);
     const italic = f.kind === 'hill' || f.kind === 'stream' || f.kind === 'river' || f.kind === 'woods' || f.kind === 'marsh' || f.kind === 'ditch';
     ctx.font = `${italic ? 'italic ' : ''}${f.kind === 'town' ? 600 : 500} ${f.kind === 'town' ? 14 : 12}px ${italic ? col.display : col.body}`;
     ctx.strokeStyle = col.halo; ctx.lineWidth = 3; ctx.strokeText(f.name, at[0], at[1]);

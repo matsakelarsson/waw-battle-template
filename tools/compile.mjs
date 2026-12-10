@@ -181,6 +181,29 @@ export function compileBattle(b, { terrain = null } = {}) {
 
   if (!Array.isArray(b.sources) || !b.sources.length) warn('no sources');
 
+  // The weather: first and last light, haze over the day, the wind, fires.
+  let weather = null;
+  if (b.weather) {
+    const W = b.weather, where = 'weather';
+    weather = { text: W.text || '', source: W.source || '' };
+    for (const k of Object.keys(W)) if (!['text', 'source', 'light', 'haze', 'wind', 'fires'].includes(k)) err(`${where}: unknown key ${k}`);
+    const anyTime = (t, w) => { if (!isTime(t)) { err(`${w}: time ${JSON.stringify(t)} is not "YYYY-MM-DDTHH:MM"`); return t0; } return minutes(t, day); };
+    if (W.light) weather.light = { first: anyTime(W.light.first, `${where}.light.first`), last: anyTime(W.light.last, `${where}.light.last`) };
+    if (W.haze) weather.haze = W.haze.map((h, i) => {
+      if (!(h.amount >= 0 && h.amount <= 1)) err(`${where}.haze[${i}]: amount from 0 (clear) to 1 (thick)`);
+      return { m: anyTime(h.t, `${where}.haze[${i}]`), amount: h.amount };
+    }).sort((a, z) => a.m - z.m);
+    if (W.wind) {
+      if (W.wind.kmh != null && !(W.wind.kmh >= 0 && W.wind.from >= 0 && W.wind.from <= 360)) err(`${where}.wind: from (degrees, where it blows from) and kmh`);
+      weather.wind = { from: W.wind.from ?? 0, kmh: W.wind.kmh ?? null };
+    }
+    weather.fires = (W.fires || []).map((f, i) => {
+      const w = `${where}.fires[${i}]`;
+      if (!f.name || !f.from) err(`${w}: needs name, at, from`);
+      return { name: f.name, at: place(f.at, w), radius: f.radius_m || 100, from: time(f.from, w), until: f.until ? time(f.until, w) : null, text: f.text || '' };
+    });
+  }
+
   let hillshade = null;
   if (T.relief) {
     if (!terrain) warn('terrain.relief is set but terrain/terrain.json is missing: run node tools/terrain.mjs');
@@ -195,7 +218,7 @@ export function compileBattle(b, { terrain = null } = {}) {
     id: b.id, name: b.name, war: b.war || null, step: b.step || null,
     day, start: t0, end: t1,
     view: { center: v.center, size: v.size_km.map((k) => k * 1000) },
-    sides, terrain: { hillshade, ground, features }, units, people, moments,
+    sides, terrain: { hillshade, ground, features }, units, people, moments, weather,
     notes: b.notes || [], sources: b.sources || [],
   };
   return { battle, errors, warnings };
