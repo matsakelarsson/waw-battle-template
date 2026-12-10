@@ -1,0 +1,238 @@
+// The battlefield: a camera over the flat projection (metres east and north of
+// the view's centre, site/battle-time.js), moved with the pointer as World at
+// War's map is (drag to move; wheel, pinch or the buttons to zoom), and the
+// terrain under the units: the hillshade and contours from elevation data, then
+// the period features drawn from maps of the time.
+
+const MIN_SCALE = 0.02, MAX_SCALE = 3;   // px per metre: about 50 km to 300 m across a phone
+
+/** The colours the map draws in, from the tokens (shared tokens.css and style.css). */
+export function mapColors(el) {
+  const cs = getComputedStyle(el), v = (n) => cs.getPropertyValue(n).trim();
+  return {
+    land: v('--land'), ink: v('--ink'), muted: v('--muted'), line: v('--line'), halo: v('--halo'), accent: v('--accent'),
+    fire: v('--gold-fill'), river: v('--river-major'), water: v('--sea'), marsh: v('--marsh'), surface: v('--surface'),
+    woods: v('--woods'), woodsEdge: v('--woods-edge'), fields: v('--fields'), village: v('--village'), building: v('--building'),
+    road: v('--road'), roadEdge: v('--road-edge'), contour: v('--contour'), display: v('--display'), body: v('--body'),
+    dark: document.documentElement.dataset.theme === 'dark',
+  };
+}
+
+export class Camera {
+  constructor(canvas, onMove) {
+    this.canvas = canvas; this.onMove = onMove;
+    this.cx = 0; this.cy = 0; this.scale = 0.1; this.w = 1; this.h = 1;
+    this.byHand = false;   // the reader moved the map: stop framing moments for them
+    this.anim = 0;
+    this.listen();
+  }
+  resize() {
+    const r = this.canvas.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    this.w = Math.max(1, r.width); this.h = Math.max(1, r.height);
+    this.canvas.width = Math.round(this.w * dpr); this.canvas.height = Math.round(this.h * dpr);
+    this.canvas.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  toScreen([x, y]) { return [this.w / 2 + (x - this.cx) * this.scale, this.h / 2 - (y - this.cy) * this.scale]; }
+  toWorld([sx, sy]) { return [this.cx + (sx - this.w / 2) / this.scale, this.cy - (sy - this.h / 2) / this.scale]; }
+  /** The camera that shows a box of `size` metres ([w, h]) round `center`. */
+  framing(center, [w, h]) {
+    return { cx: center[0], cy: center[1], scale: clamp(Math.min(this.w / w, this.h / h) * 0.94, MIN_SCALE, MAX_SCALE) };
+  }
+  /** Move to a camera, gliding there unless `now` (or the reader prefers less motion). */
+  go({ cx, cy, scale }, now = false) {
+    cancelAnimationFrame(this.anim);
+    if (now || matchMedia('(prefers-reduced-motion: reduce)').matches) { Object.assign(this, { cx, cy, scale }); this.onMove(); return; }
+    const from = { cx: this.cx, cy: this.cy, scale: this.scale }, t0 = performance.now(), ms = 450;
+    const step = (t) => {
+      const f = Math.min(1, (t - t0) / ms), e = f < 0.5 ? 2 * f * f : 1 - (-2 * f + 2) ** 2 / 2;
+      const ls = Math.log(from.scale) + (Math.log(scale) - Math.log(from.scale)) * e;
+      Object.assign(this, { cx: from.cx + (cx - from.cx) * e, cy: from.cy + (cy - from.cy) * e, scale: Math.exp(ls) });
+      this.onMove();
+      if (f < 1) this.anim = requestAnimationFrame(step);
+    };
+    this.anim = requestAnimationFrame(step);
+  }
+  /** Keep a point in view, gently: used while following a person. */
+  follow(at) {
+    cancelAnimationFrame(this.anim);
+    this.cx += (at[0] - this.cx) * 0.25; this.cy += (at[1] - this.cy) * 0.25;
+  }
+  zoomAt(factor, sx = this.w / 2, sy = this.h / 2) {
+    cancelAnimationFrame(this.anim);
+    const before = this.toWorld([sx, sy]);
+    this.scale = clamp(this.scale * factor, MIN_SCALE, MAX_SCALE);
+    const after = this.toWorld([sx, sy]);
+    this.cx += before[0] - after[0]; this.cy += before[1] - after[1];
+    this.byHand = true; this.onMove();
+  }
+  listen() {
+    const c = this.canvas, pts = new Map();
+    let last = null, moved = 0, pinch = 0;
+    c.addEventListener('pointerdown', (e) => {
+      c.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]);
+      moved = 0; last = [e.offsetX, e.offsetY];
+      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); }
+    });
+    c.addEventListener('pointermove', (e) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, [e.offsetX, e.offsetY]);
+      if (pts.size === 2) {
+        const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+        if (pinch) this.zoomAt(d / pinch, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+        pinch = d; moved += 10; return;
+      }
+      const dx = e.offsetX - last[0], dy = e.offsetY - last[1];
+      last = [e.offsetX, e.offsetY]; moved += Math.abs(dx) + Math.abs(dy);
+      if (moved < 4) return;
+      cancelAnimationFrame(this.anim);
+      this.cx -= dx / this.scale; this.cy += dy / this.scale;
+      this.byHand = true; this.dragging = true; this.onMove();
+    });
+    const up = (e) => {
+      pts.delete(e.pointerId); pinch = 0;
+      if (!pts.size) setTimeout(() => { this.dragging = false; }, 0);
+      if (e.type === 'pointerup' && moved < 4 && !pts.size) this.onTap?.([e.offsetX, e.offsetY]);
+    };
+    c.addEventListener('pointerup', up); c.addEventListener('pointercancel', up);
+    c.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      // A pinch on a trackpad comes as a wheel with ctrlKey; a mouse wheel scrolls in lines.
+      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(dy) * 1.5) {
+        this.cx += e.deltaX / this.scale; this.byHand = true; this.onMove(); return;
+      }
+      this.zoomAt(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0022)), e.offsetX, e.offsetY);
+    }, { passive: false });
+  }
+}
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+let woodsPattern = null, woodsKey = '';
+function woods(ctx, col) {
+  const key = col.woods + col.woodsEdge;
+  if (woodsKey === key) return woodsPattern;
+  const p = document.createElement('canvas'); p.width = p.height = 14;
+  const g = p.getContext('2d');
+  g.fillStyle = col.woods; g.fillRect(0, 0, 14, 14);
+  g.fillStyle = col.woodsEdge; g.globalAlpha = 0.55;
+  for (const [x, y] of [[3.5, 3.5], [10.5, 10.5]]) { g.beginPath(); g.arc(x, y, 2.2, 0, Math.PI * 2); g.fill(); }
+  woodsPattern = ctx.createPattern(p, 'repeat'); woodsKey = key;
+  return woodsPattern;
+}
+
+/** Draw the terrain for the camera: hillshade, contours, period features and their names. */
+export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage) {
+  ctx.fillStyle = col.land; ctx.fillRect(0, 0, cam.w, cam.h);
+  const T = (p) => cam.toScreen(p);
+  const visible = (f) => f.from == null || f.from <= m ? (f.until == null || m < f.until) : false;
+  const path = (pts, close) => { ctx.beginPath(); pts.forEach((p, i) => { const [x, y] = T(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); if (close) ctx.closePath(); };
+  const areas = (kind, fill, stroke, lw = 1) => {
+    for (const f of terrain.features) {
+      if (f.kind !== kind || !visible(f)) continue;
+      for (const ring of f.polygons) {
+        path(ring, true);
+        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+        if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
+      }
+    }
+  };
+  areas('fields', col.fields, null);
+  areas('water', col.water, col.river, 1);
+  areas('marsh', col.water, null);
+  // Marsh: short strokes like reeds over its fill.
+  for (const f of terrain.features) if (f.kind === 'marsh' && visible(f)) for (const ring of f.polygons) {
+    ctx.save(); path(ring, true); ctx.clip();
+    const xs = ring.map((p) => T(p)), x0 = Math.min(...xs.map((p) => p[0])), x1 = Math.max(...xs.map((p) => p[0])), y0 = Math.min(...xs.map((p) => p[1])), y1 = Math.max(...xs.map((p) => p[1]));
+    ctx.strokeStyle = col.marsh; ctx.lineWidth = 1; ctx.beginPath();
+    for (let y = y0 + 3; y < y1; y += 7) for (let x = x0 + ((y / 7) % 2) * 5; x < x1; x += 10) { ctx.moveTo(x, y); ctx.lineTo(x + 5, y); }
+    ctx.stroke(); ctx.restore();
+  }
+  // The ground: the hillshade over the fields, then contours.
+  if (terrain.hillshade && hillshadeImage?.complete && hillshadeImage.naturalWidth) {
+    const [x0, y1] = T(terrain.hillshade.sw), [x1, y0] = T(terrain.hillshade.ne);
+    ctx.globalAlpha = col.dark ? 0.75 : 0.9;
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(hillshadeImage, x0, y0, x1 - x0, y1 - y0);
+    ctx.globalAlpha = 1;
+  }
+  if (terrain.hillshade?.contours) {
+    const step = terrain.hillshade.interval;
+    ctx.strokeStyle = col.contour;
+    for (const c of terrain.hillshade.contours) {
+      const index = Math.round(c.elev / step) % 5 === 0;
+      if (!index && cam.scale < 0.06) continue;
+      ctx.lineWidth = index ? 1.1 : 0.6; ctx.globalAlpha = index ? 0.85 : 0.6;
+      for (const l of c.lines) { path(l, false); ctx.stroke(); }
+    }
+    ctx.globalAlpha = 1;
+  }
+  areas('woods', woods(ctx, col), col.woodsEdge, 1);
+  areas('town', col.village, col.building, 1.2);
+  areas('village', col.village, col.building, 0.8);
+  areas('building', col.building, null);
+  // Lines: streams and rivers, ditches, hedges, walls and earthworks, then roads on top.
+  const lines = (f, width, color, dash = []) => {
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    for (const l of f.lines) { path(l, false); ctx.stroke(); }
+    ctx.setLineDash([]);
+  };
+  const px = (metres, min) => Math.max(min, metres * cam.scale);
+  for (const f of terrain.features) {
+    if (!visible(f) || !f.lines) continue;
+    if (f.kind === 'river') lines(f, px(f.width || 25, 2.5), col.river);
+    else if (f.kind === 'stream') lines(f, px(f.width || 4, 1.4), col.river);
+    else if (f.kind === 'ditch') lines(f, px(f.width || 3, 1.2), col.river, [4, 2]);
+    else if (f.kind === 'hedge') lines(f, px(f.width || 3, 1.5), col.woodsEdge, [1.5, 2.5]);
+    else if (f.kind === 'wall') lines(f, px(f.width || 2, 1.4), col.building);
+    else if (f.kind === 'earthwork') { lines(f, px(f.width || 8, 2.5), col.building); lines(f, px(f.width || 8, 2.5) * 0.4, col.land); }
+  }
+  for (const f of terrain.features) {
+    if (!visible(f) || !f.lines || (f.kind !== 'road' && f.kind !== 'track')) continue;
+    const w = px(f.width || (f.kind === 'road' ? 12 : 5), f.kind === 'road' ? 2.6 : 1.4);
+    if (f.kind === 'road') lines(f, w + 2, col.roadEdge);
+    lines(f, w, col.road, f.kind === 'track' ? [5, 3] : []);
+  }
+  // Points: windmills, churches, castles, monuments.
+  for (const f of terrain.features) {
+    if (!f.at || !visible(f) || f.kind === 'hill') continue;
+    const [x, y] = T(f.at);
+    ctx.strokeStyle = col.ink; ctx.fillStyle = col.ink; ctx.lineWidth = 1.4;
+    if (f.kind === 'windmill') {
+      ctx.beginPath(); ctx.arc(x, y, 2.2, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); for (const a of [0.6, 2.17, 3.74, 5.31]) { ctx.moveTo(x, y); ctx.lineTo(x + 7 * Math.cos(a), y + 7 * Math.sin(a)); } ctx.stroke();
+    } else if (f.kind === 'church') {
+      ctx.beginPath(); ctx.moveTo(x, y - 6); ctx.lineTo(x, y + 6); ctx.moveTo(x - 4, y - 2); ctx.lineTo(x + 4, y - 2); ctx.stroke();
+    } else if (f.kind === 'castle') {
+      ctx.strokeRect(x - 5, y - 4, 10, 8); ctx.fillRect(x - 6, y - 6, 3, 3); ctx.fillRect(x + 3, y - 6, 3, 3);
+    } else if (f.kind === 'monument') {
+      ctx.beginPath(); ctx.moveTo(x - 3, y + 4); ctx.lineTo(x - 1.5, y - 6); ctx.lineTo(x + 1.5, y - 6); ctx.lineTo(x + 3, y + 4); ctx.closePath(); ctx.fill();
+    }
+  }
+  // Names, with a halo; small things only once zoomed in.
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
+  for (const f of terrain.features) {
+    if (!f.name || !visible(f)) continue;
+    const big = f.kind === 'town' || f.kind === 'hill' || f.kind === 'river';
+    if (!big && cam.scale < 0.12 && f.kind !== 'village') continue;
+    let at;
+    if (f.at) at = T(f.at);
+    else if (f.polygons) { const r = f.polygons[0], s = r.reduce((a, p) => [a[0] + p[0], a[1] + p[1]], [0, 0]); at = T([s[0] / r.length, s[1] / r.length]); }
+    else { const l = f.lines[0]; at = T(l[Math.floor(l.length / 2)]); }
+    if (f.at && f.kind !== 'hill') at = [at[0], at[1] + 12];
+    if (at[0] < -50 || at[0] > cam.w + 50 || at[1] < -20 || at[1] > cam.h + 20) continue;
+    const italic = f.kind === 'hill' || f.kind === 'stream' || f.kind === 'river' || f.kind === 'woods' || f.kind === 'marsh' || f.kind === 'ditch';
+    ctx.font = `${italic ? 'italic ' : ''}${f.kind === 'town' ? 600 : 500} ${f.kind === 'town' ? 14 : 12}px ${italic ? col.display : col.body}`;
+    ctx.strokeStyle = col.halo; ctx.lineWidth = 3; ctx.strokeText(f.name, at[0], at[1]);
+    ctx.fillStyle = f.kind === 'stream' || f.kind === 'river' || f.kind === 'ditch' ? col.river : col.muted;
+    if (f.kind === 'town' || f.kind === 'village') ctx.fillStyle = col.ink;
+    ctx.fillText(f.name, at[0], at[1]);
+  }
+}
+
+/** A scale bar for the camera: a round length about 100 px long. */
+export function scaleBar(cam) {
+  const target = 100 / cam.scale;
+  const nice = [50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000].find((n) => n >= target * 0.6) || 20000;
+  return { px: nice * cam.scale, label: nice >= 1000 ? `${nice / 1000} km` : `${nice} m` };
+}

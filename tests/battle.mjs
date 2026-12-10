@@ -1,0 +1,69 @@
+// node --test tests/*.mjs: no build, no browser.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import YAML from 'yaml';
+import { clock, lerpAngle, minutes, parseClock, pathUntil, projection, trackAt } from '../site/battle-time.js';
+import { compileBattle } from '../tools/compile.mjs';
+import { momentAt } from '../site/panel.js';
+
+test('battle time counts minutes from midnight of the first day, and past it', () => {
+  assert.equal(minutes('1632-11-16T11:05', '1632-11-16'), 665);
+  assert.equal(minutes('1632-11-17T01:00', '1632-11-16'), 1500);
+  assert.equal(clock(665), '11:05');
+  assert.equal(clock(1500), '01:00 +1');
+  assert.equal(clock(665.9), '11:05');
+  assert.equal(parseClock('11:05'), 665);
+  assert.equal(parseClock('01:00+1'), 1500);
+  assert.equal(parseClock('25:00'), null);
+});
+
+test('the flat projection goes there and back', () => {
+  const p = projection([12.14, 51.26]);
+  const xy = p.toXY([12.17, 51.28]);
+  assert.ok(Math.abs(xy[1] - 2210.8) < 1, `north ${xy[1]}`);
+  assert.ok(Math.abs(xy[0] - 2090) < 5, `east ${xy[0]}`);
+  const back = p.toLonLat(xy);
+  assert.ok(Math.abs(back[0] - 12.17) < 1e-9 && Math.abs(back[1] - 51.28) < 1e-9);
+});
+
+test('a track is where its points say, in between, and stays at its end', () => {
+  const pts = [{ m: 0, at: [0, 0], facing: 350 }, { m: 10, at: [100, 0], facing: 10 }];
+  assert.equal(trackAt(pts, -1), null);
+  const mid = trackAt(pts, 5);
+  assert.deepEqual(mid.at, [50, 0]);
+  assert.ok(Math.abs(mid.facing) < 1e-9 || Math.abs(mid.facing - 360) < 1e-9, 'turns the short way round through north');
+  assert.equal(mid.moving, true);
+  assert.deepEqual(trackAt(pts, 99).at, [100, 0]);
+  assert.equal(trackAt(pts, 99).moving, false);
+  assert.equal(lerpAngle(350, 10, 0.25), 355);
+  // With no facing given, it faces the way it goes.
+  assert.equal(trackAt([{ m: 0, at: [0, 0] }, { m: 1, at: [0, 10] }], 0).facing, 0);
+  assert.equal(trackAt([{ m: 0, at: [0, 0] }, { m: 1, at: [10, 0] }], 0).facing, 90);
+  assert.deepEqual(pathUntil(pts, 5), [[0, 0], [50, 0]]);
+});
+
+test('the template battle compiles with no errors', async () => {
+  const b = YAML.parse(await readFile(new URL('../battle.yaml', import.meta.url), 'utf8'));
+  const { battle, errors } = compileBattle(b);
+  assert.deepEqual(errors, []);
+  assert.ok(battle.units.length > 0 && battle.people.length > 0);
+  assert.equal(momentAt(battle.moments, battle.start).title, battle.moments[0].title);
+});
+
+test('a bad battle gives errors that say where', () => {
+  const base = {
+    id: 'x', name: 'X', start: '1700-01-01T09:00', end: '1700-01-01T10:00', view: { center: [0, 0], size_km: [2, 2] },
+    sides: [{ id: 'a', name: 'A', ink: 'blue' }, { id: 'b', name: 'B', ink: 'red' }],
+    moments: [{ t: '1700-01-01T09:00', title: 'T', body: ['x'] }], sources: [{ title: 's' }],
+  };
+  assert.deepEqual(compileBattle(base).errors, []);
+  const bad = structuredClone(base);
+  bad.units = [{ id: 'u', side: 'c', type: 'tank', track: [{ t: '1700-01-01T09:30', at: [0, 0] }, { t: '1700-01-01T09:10', at: [0, 0] }, { t: '1700-01-01T11:00', at: [0, 0] }] }];
+  bad.people = [{ id: 'p', name: 'P', side: 'a', track: [{ t: '1700-01-01T09:00', with: 'nobody' }] }];
+  bad.colour = 1;
+  const { errors } = compileBattle(bad);
+  for (const want of ['unknown top-level key colour', 'side c is not one of the sides', 'type must be one of', 'out of time order', 'outside the battle', 'with nobody is not one of the units']) {
+    assert.ok(errors.some((e) => e.includes(want)), `expected an error with "${want}" in ${JSON.stringify(errors)}`);
+  }
+});

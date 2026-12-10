@@ -1,0 +1,220 @@
+// A battle site: the battlefield at any minute of the battle, moved through
+// with World at War's dial (shared/v1/dial.js), which turns smoothly here
+// rather than snapping. Addresses: #/t/HH:MM opens at a time, #/follow/<id>
+// follows someone; both may be given (#/t/12:30/follow/pappenheim).
+// ?embed=1 drops the header (World at War shows the site in an overlay);
+// ?theme=light|dark sets the theme.
+import { clock, parseClock } from './battle-time.js';
+import { WAW } from './lists.js';
+import { Camera, drawTerrain, mapColors, scaleBar } from './map.js';
+import { drawUnits, placeUnits, unitAt } from './units.js';
+import { drawPeople, personAt, personAtScreen } from './people.js';
+import { momentAt, renderEvents, renderLegend, renderMoment, renderNotes, renderPeople, unitPop } from './panel.js';
+
+// The shared files come from World at War; on a local server, from a local
+// World at War build when one is running on port 8000 (tools/serve.mjs says so).
+const local = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('localshared');
+const SHARED = local ? 'http://localhost:8000/shared/v1/' : `${WAW}shared/v1/`;
+const [{ Dial }, { moveMarks }] = await Promise.all([import(`${SHARED}dial.js`), import(`${SHARED}move-marks.js`)]);
+
+const $ = (id) => document.getElementById(id);
+const root = document.documentElement;
+let battle;
+try {
+  battle = await fetch('data/battle.json').then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+} catch {
+  $('loadError').hidden = false;
+  throw new Error('battle.json could not be loaded');
+}
+
+document.title = `${battle.name} · World at War`;
+$('battleName').textContent = battle.name;
+if (battle.war) $('home').href = `${WAW}#/war/${encodeURIComponent(battle.war)}${battle.step ? `/${battle.step}` : ''}`;
+const unitsById = new Map(battle.units.map((u) => [u.id, u]));
+const sideInk = new Map(battle.sides.map((s) => [s.id, s.ink]));
+let col = mapColors(root);
+const inkCache = new Map();
+const ink = (side) => {
+  if (!inkCache.has(side)) inkCache.set(side, getComputedStyle(root).getPropertyValue(`--ink-${sideInk.get(side) || 'none'}`).trim());
+  return inkCache.get(side);
+};
+
+// State: the minute shown, who is followed, and the moment told.
+let m = battle.start, followed = null, moment = null, placedUnits = [], placedPeople = [], focus = null;
+
+const canvas = $('map'), ctx = canvas.getContext('2d');
+const cam = new Camera(canvas, () => draw());
+let hillshade = null;
+if (battle.terrain.hillshade) {
+  hillshade = new Image();
+  hillshade.onload = () => draw();
+  hillshade.src = battle.terrain.hillshade.image;
+}
+
+function draw() {
+  if (followed) {
+    const p = battle.people.find((q) => q.id === followed), s = p && personAt(p, m, unitsById);
+    if (s && !cam.dragging) {
+      const [sx, sy] = cam.toScreen(s.at);
+      if (sx < cam.w * 0.3 || sx > cam.w * 0.7 || sy < cam.h * 0.3 || sy > cam.h * 0.7) cam.follow(s.at);
+    }
+  }
+  ctx.clearRect(0, 0, cam.w, cam.h);
+  drawTerrain(ctx, cam, battle.terrain, m, col, hillshade);
+  placedUnits = placeUnits(battle.units, m, cam);
+  drawUnits(ctx, placedUnits, m, cam, col, ink, { moveMarks, focus });
+  placedPeople = drawPeople(ctx, battle.people, m, cam, col, ink, unitsById, followed);
+  const bar = scaleBar(cam);
+  $('scalebar').firstElementChild.style.width = `${bar.px}px`;
+  $('scalebar').lastElementChild.textContent = bar.label;
+}
+
+// Time: the dial, the clock, the moment and the address.
+const dial = new Dial($('dial'), {
+  start: battle.start, end: battle.end, visible: 180, snap: 0, barEnd: 0, keys: { small: 5, big: 60 },
+  steps: (perUnit) => {
+    const minor = [1, 5, 10, 15, 30, 60].find((n) => n * perUnit >= 4) || 60;
+    const label = [15, 30, 60, 120, 180].find((n) => n * perUnit >= 56) || 360;
+    const major = [label / 2, label].find((n) => n >= minor && Number.isInteger(n / minor));
+    return { minor, major, label };
+  },
+  format: (v) => clock(v),
+  onTurn: (v, { scrub }) => { setTime(v); if (!scrub) settled(); },
+});
+dial.setRange(battle.start, battle.end);
+dial.setBars(battle.moments.map((mo, i) => ({ a: mo.m, b: (battle.moments[i + 1]?.m ?? battle.end) - 2 })));
+
+function setTime(v, { fromPlay = false } = {}) {
+  m = Math.max(battle.start, Math.min(battle.end, v));
+  $('clock').textContent = clock(m);
+  const mo = momentAt(battle.moments, m);
+  if (mo !== moment) {
+    moment = mo;
+    renderMoment(battle, mo);
+    if (mo?.view && !cam.byHand && !followed && (fromPlay || !dial.raf)) cam.go(cam.framing(mo.view.center, mo.view.size));
+  }
+  renderEvents(battle, followed, m);
+  closePop();
+  draw();
+}
+let hashT = 0;
+function settled() {
+  clearTimeout(hashT);
+  hashT = setTimeout(writeHash, 250);
+  // Let go between moments: frame the moment now, if the reader has not moved the map.
+  if (moment?.view && !cam.byHand && !followed) cam.go(cam.framing(moment.view.center, moment.view.size));
+}
+function writeHash() {
+  const parts = [`#/t/${clock(m).replace(' +', '+')}`];
+  if (followed) parts.push(`follow/${followed}`);
+  history.replaceState(null, '', location.search + parts.join('/'));
+}
+
+// Play: the battle runs at a chosen number of minutes per second.
+let playing = 0, lastT = 0;
+const playBtn = $('play');
+function setPlaying(on) {
+  cancelAnimationFrame(playing); playing = 0;
+  playBtn.setAttribute('aria-label', on ? 'Pause' : 'Play the battle'); playBtn.title = playBtn.getAttribute('aria-label');
+  playBtn.classList.toggle('on', on);
+  playBtn.innerHTML = on ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></svg>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5l12 7-12 7z" fill="currentColor"/></svg>';
+  if (!on) { writeHash(); return; }
+  if (m >= battle.end) setTime(battle.start);
+  lastT = performance.now();
+  const tick = (t) => {
+    const dt = Math.min(0.1, (t - lastT) / 1000); lastT = t;
+    const v = Math.min(battle.end, m + dt * Number($('speed').value));
+    dial.setValue(v, { animate: false });
+    setTime(v, { fromPlay: true });
+    if (v >= battle.end) { setPlaying(false); return; }
+    playing = requestAnimationFrame(tick);
+  };
+  playing = requestAnimationFrame(tick);
+}
+playBtn.addEventListener('click', () => setPlaying(!playing));
+$('dial').addEventListener('pointerdown', () => { if (playing) setPlaying(false); });
+$('dial').addEventListener('keydown', () => { if (playing) setPlaying(false); });
+
+// Following someone.
+function follow(id, { now = false } = {}) {
+  followed = battle.people.some((p) => p.id === id) ? id : null;
+  renderPeople(battle, followed, (next) => { follow(next); writeHash(); });
+  renderEvents(battle, followed, m);
+  if (followed) {
+    const p = battle.people.find((q) => q.id === followed);
+    const s = personAt(p, Math.max(m, p.track[0].m), unitsById);
+    if (s) cam.go({ cx: s.at[0], cy: s.at[1], scale: Math.max(cam.scale, 0.28) }, now);
+    cam.byHand = true;
+  }
+  draw();
+}
+$('events').addEventListener('click', (e) => {
+  const b = e.target.closest('.evt');
+  if (!b) return;
+  const v = Number(b.dataset.m);
+  dial.setValue(v); setTime(v); writeHash();
+});
+
+// The map: tap a unit for its pop-up, tap a person to follow them.
+const pop = $('pop');
+function closePop() { if (!pop.hidden) { pop.hidden = true; focus = null; } }
+cam.onTap = (pt) => {
+  const person = personAtScreen(placedPeople, pt);
+  if (person) { follow(person.p.id === followed ? null : person.p.id); writeHash(); return; }
+  const u = unitAt(placedUnits, pt);
+  if (!u) { closePop(); draw(); return; }
+  focus = u.u.id;
+  pop.innerHTML = `${unitPop(battle, u)}<button type="button" class="popclose" aria-label="Close">×</button>`;
+  pop.hidden = false;
+  const r = canvas.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;
+  pop.style.left = `${Math.max(6, Math.min(r.width - pw - 6, pt[0] + 14))}px`;
+  pop.style.top = `${Math.max(6, Math.min(r.height - ph - 6, pt[1] - ph / 2))}px`;
+  pop.querySelector('.popclose').addEventListener('click', () => { closePop(); draw(); });
+  draw();
+};
+canvas.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closePop(); draw(); } });
+$('zoomIn').addEventListener('click', () => cam.zoomAt(1.6));
+$('zoomOut').addEventListener('click', () => cam.zoomAt(1 / 1.6));
+$('frame').addEventListener('click', () => { cam.byHand = false; follow(null); writeHash(); cam.go(cam.framing([0, 0], battle.view.size)); });
+
+// Theme: the toggle, and redrawing when it changes.
+const themeBtn = $('themeToggle');
+const themeLabel = () => { const l = root.dataset.theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'; themeBtn.setAttribute('aria-label', l); themeBtn.title = l; };
+themeLabel();
+themeBtn.addEventListener('click', () => {
+  root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
+  const url = new URL(location.href); url.searchParams.set('theme', root.dataset.theme); history.replaceState(null, '', url);
+});
+new MutationObserver(() => { col = mapColors(root); inkCache.clear(); themeLabel(); dial.draw(); draw(); }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+
+// The address, on load and when it changes by hand.
+function readHash() {
+  const parts = location.hash.replace(/^#\/?/, '').split('/');
+  let t = null, who = null;
+  for (let i = 0; i < parts.length; i += 2) {
+    if (parts[i] === 't') t = parts[i + 1] === 'start' ? battle.start : parseClock(decodeURIComponent(parts[i + 1] || ''));
+    if (parts[i] === 'follow') who = decodeURIComponent(parts[i + 1] || '');
+  }
+  return { t, who };
+}
+function applyHash({ now = false } = {}) {
+  const { t, who } = readHash();
+  const v = t == null ? battle.start : t;
+  dial.setValue(v, { animate: !now });
+  setTime(v);
+  if (who !== followed) follow(who, { now });
+}
+window.addEventListener('hashchange', () => applyHash());
+
+// On GitHub Pages the repository is the first part of the path.
+if (location.hostname.endsWith('.github.io')) $('repoLink').href = `https://github.com/${location.hostname.split('.')[0]}/${location.pathname.split('/')[1]}`;
+renderLegend(battle);
+renderNotes(battle, battle.terrain.hillshade ? 'Copernicus GLO-30 DEM, © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA' : '');
+renderPeople(battle, followed, (next) => { follow(next); writeHash(); });
+const fit = () => { cam.resize(); dial.resize(); draw(); };
+new ResizeObserver(fit).observe($('mapwrap'));
+new ResizeObserver(() => dial.resize()).observe($('dial').parentElement);
+cam.resize(); dial.resize();
+const first = momentAt(battle.moments, battle.start);
+cam.go(first?.view ? cam.framing(first.view.center, first.view.size) : cam.framing([0, 0], battle.view.size), true);
+applyHash({ now: true });

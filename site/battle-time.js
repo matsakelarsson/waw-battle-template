@@ -1,0 +1,102 @@
+// Battle time and the battlefield's flat projection: what the build, the site
+// and the tests all need, in one place (World at War's CODING_STANDARDS,
+// "One source of truth").
+//
+// Battle time is local clock time, written "YYYY-MM-DDTHH:MM" in battle.yaml
+// and counted here in minutes from midnight at the start of the battle's first
+// day, so a battle that runs past midnight goes on past 1440.
+
+const M_PER_DEG_LAT = 110540;
+const M_PER_DEG_LON = 111320;
+
+/** A flat projection in metres east and north of `center` ([lon, lat]); exact enough over 20 km or so. */
+export function projection([lon0, lat0]) {
+  const kx = M_PER_DEG_LON * Math.cos((lat0 * Math.PI) / 180);
+  return {
+    toXY: ([lon, lat]) => [(lon - lon0) * kx, (lat - lat0) * M_PER_DEG_LAT],
+    toLonLat: ([x, y]) => [lon0 + x / kx, lat0 + y / M_PER_DEG_LAT],
+  };
+}
+
+const TIME = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)$/;
+
+/** Whether a value is a battle time ("1632-11-16T11:00"). */
+export const isTime = (t) => typeof t === 'string' && TIME.test(t);
+
+/** Minutes from midnight at the start of `day` ("YYYY-MM-DD") to the time `t`. */
+export function minutes(t, day) {
+  const m = TIME.exec(t);
+  if (!m) throw new Error(`not a battle time: ${t}`);
+  const days = Math.round((Date.parse(`${m[1]}T00:00Z`) - Date.parse(`${day}T00:00Z`)) / 86400000);
+  return days * 1440 + Number(m[2]) * 60 + Number(m[3]);
+}
+
+/** A number of minutes as a clock time, "11:05"; on a later day with "+1", "+2"… */
+export function clock(m) {
+  const whole = Math.floor(m + 1e-6), day = Math.floor(whole / 1440), inDay = whole - day * 1440;
+  const hh = String(Math.floor(inDay / 60)).padStart(2, '0'), mm = String(inDay % 60).padStart(2, '0');
+  return `${hh}:${mm}${day > 0 ? ` +${day}` : ''}`;
+}
+
+/** "HH:MM" (or "HH:MM+1") from an address, in minutes from midnight of day 0; null if it is not one. */
+export function parseClock(text) {
+  const m = /^([01]?\d|2[0-3]):([0-5]\d)(?:\+(\d))?$/.exec(text || '');
+  return m ? Number(m[3] || 0) * 1440 + Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+const lerp = (a, b, f) => a + (b - a) * f;
+/** The shorter way round from one bearing to another, in degrees. */
+export function lerpAngle(a, b, f) {
+  const d = ((((b - a) % 360) + 540) % 360) - 180;
+  return (a + d * f + 360) % 360;
+}
+/** The bearing from one point to another, in degrees clockwise from north, on the flat projection. */
+export const bearing = ([x0, y0], [x1, y1]) => ((Math.atan2(x1 - x0, y1 - y0) * 180) / Math.PI + 360) % 360;
+
+/**
+ * Where a track stands at minute `m`: { at: [x, y], facing, frontage, depth,
+ * state, moving, i } between the two points either side, or null before its
+ * first point. After its last point it stays there. Points are
+ * { m, at: [x, y], facing?, frontage?, depth?, state? }, in time order; a point
+ * without a facing faces the way to the next point (or from the one before).
+ * `place(p, m)` may give a point's position at a time (a person riding with a unit).
+ */
+export function trackAt(points, m, place = (p) => p.at) {
+  if (!points.length || m < points[0].m) return null;
+  let i = 0;
+  while (i + 1 < points.length && points[i + 1].m <= m) i++;
+  const p = points[i], q = points[i + 1];
+  const facingOf = (k) => {
+    const pt = points[k];
+    if (pt.facing != null) return pt.facing;
+    const a = place(pt, pt.m), next = points[k + 1], prev = points[k - 1];
+    if (next) { const b = place(next, next.m); if (a[0] !== b[0] || a[1] !== b[1]) return bearing(a, b); }
+    if (prev) { const b = place(prev, prev.m); if (a[0] !== b[0] || a[1] !== b[1]) return bearing(b, a); }
+    return 0;
+  };
+  if (!q) {
+    const at = place(p, m);
+    return { at, facing: facingOf(i), frontage: p.frontage, depth: p.depth, state: p.state, moving: false, i };
+  }
+  const f = (m - p.m) / (q.m - p.m);
+  const a = place(p, m), b = place(q, m);
+  const moved = Math.hypot(place(q, q.m)[0] - place(p, p.m)[0], place(q, q.m)[1] - place(p, p.m)[1]) > 1;
+  return {
+    at: [lerp(a[0], b[0], f), lerp(a[1], b[1], f)],
+    facing: lerpAngle(facingOf(i), facingOf(i + 1), f),
+    frontage: p.frontage != null && q.frontage != null ? lerp(p.frontage, q.frontage, f) : p.frontage,
+    depth: p.depth != null && q.depth != null ? lerp(p.depth, q.depth, f) : p.depth,
+    state: p.state,
+    moving: moved,
+    i,
+  };
+}
+
+/** The points a track passed through up to minute `m`, ending where it stands. */
+export function pathUntil(points, m, place = (p) => p.at) {
+  const out = [];
+  for (const p of points) { if (p.m > m) break; out.push(place(p, p.m)); }
+  const now = trackAt(points, m, place);
+  if (now) out.push(now.at);
+  return out;
+}

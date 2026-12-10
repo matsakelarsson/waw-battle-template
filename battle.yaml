@@ -1,0 +1,130 @@
+# A battle for World at War, told minute by minute. This sample is made up, to
+# show the format; README.md ("battle.yaml") tells what each key means.
+# Replace it with your battle, then run node tools/terrain.mjs and npm run build.
+id: sample
+name: Sample battle (made up)
+war: null          # the World at War war id, e.g. thirty-years-war
+step: null         # the step it opens from, counted from 1
+start: 1700-06-01T09:00
+end: 1700-06-01T12:00
+view:
+  center: [12.1300, 51.2550]   # [lon, lat]
+  size_km: [6, 4]
+
+sides:
+  - id: north
+    name: Northern army
+    ink: blue
+  - id: south
+    name: Southern army
+    ink: red
+
+terrain:
+  dem: false       # true once tools/terrain.mjs has made terrain/
+  features:
+    - kind: road
+      name: The high road
+      line: [[12.095, 51.250], [12.130, 51.255], [12.165, 51.262]]
+      source: made up
+    - kind: woods
+      name: Sample wood
+      polygon: [[12.140, 51.262], [12.152, 51.264], [12.150, 51.270], [12.138, 51.268]]
+      source: made up
+    - kind: village
+      name: Sampledorf
+      polygon: [[12.118, 51.248], [12.124, 51.248], [12.124, 51.252], [12.118, 51.252]]
+      source: made up
+    - kind: stream
+      name: Sample brook
+      line: [[12.100, 51.240], [12.112, 51.252], [12.120, 51.268]]
+      source: made up
+    - kind: windmill
+      name: Windmill
+      at: [12.133, 51.258]
+      source: made up
+    - kind: hill
+      name: Mill hill
+      at: [12.134, 51.2595]
+      source: made up
+
+units:
+  - id: n-foot
+    side: north
+    name: Northern foot
+    type: infantry
+    echelon: brigade
+    strength: 1500
+    commander: north-general
+    track:
+      - { t: 1700-06-01T09:00, at: [12.128, 51.264], facing: 180 }
+      - { t: 1700-06-01T10:00, at: [12.129, 51.259], state: moving }
+      - { t: 1700-06-01T10:30, at: [12.129, 51.2575], facing: 180, state: engaged }
+      - { t: 1700-06-01T11:30, at: [12.129, 51.2565], state: engaged, strength: 1100 }
+  - id: n-horse
+    side: north
+    name: Northern horse
+    type: cavalry
+    echelon: regiment
+    strength: 600
+    track:
+      - { t: 1700-06-01T09:00, at: [12.140, 51.263], facing: 180 }
+      - { t: 1700-06-01T10:30, at: [12.142, 51.2565], state: moving }
+      - { t: 1700-06-01T11:00, at: [12.141, 51.2545], state: engaged }
+  - id: s-foot
+    side: south
+    name: Southern foot
+    type: infantry
+    echelon: brigade
+    strength: 1400
+    commander: south-general
+    track:
+      - { t: 1700-06-01T09:00, at: [12.129, 51.252], facing: 0 }
+      - { t: 1700-06-01T10:30, at: [12.129, 51.2555], facing: 0, state: engaged }
+      - { t: 1700-06-01T11:30, at: [12.130, 51.2530], state: routed, strength: 800 }
+      - { t: 1700-06-01T12:00, at: [12.131, 51.2480], state: routed }
+  - id: s-guns
+    side: south
+    name: Southern guns
+    type: artillery
+    echelon: battalion
+    track:
+      - { t: 1700-06-01T09:00, at: [12.122, 51.2535], facing: 20 }
+      - { t: 1700-06-01T11:45, at: [12.122, 51.2535], facing: 20, state: destroyed }
+
+people:
+  - id: north-general
+    name: The northern general
+    role: commands the northern army
+    side: north
+    track:
+      - { t: 1700-06-01T09:00, at: [12.132, 51.266] }
+      - { t: 1700-06-01T10:30, with: n-foot }
+    events:
+      - { t: 1700-06-01T11:10, kind: wounded, text: Hit by a musket ball, he stays in the saddle. }
+  - id: south-general
+    name: The southern general
+    role: commands the southern army
+    side: south
+    track:
+      - { t: 1700-06-01T09:00, with: s-foot }
+      - { t: 1700-06-01T11:40, at: [12.126, 51.249] }
+
+moments:
+  - t: 1700-06-01T09:00
+    title: Two armies face each other
+    body:
+      - A made-up morning, to show how a battle site works. Turn the dial to move through the battle.
+  - t: 1700-06-01T10:30
+    title: The lines meet below the windmill
+    body:
+      - The northern foot comes down the hill and meets the southern foot along the road.
+    view: { center: [12.130, 51.2565], size_km: [3, 2] }
+  - t: 1700-06-01T11:30
+    title: The southern foot breaks
+    body:
+      - Pressed by the horse on its flank, the southern foot gives way.
+    facts:
+      - [Losses, made up]
+
+sources:
+  - title: None; this battle is made up.
