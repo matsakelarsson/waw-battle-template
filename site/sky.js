@@ -9,7 +9,7 @@ import { trackAt } from './battle-time.js';
 const FIRING = { infantry: 1, musketeers: 1, pike: 0.4, dragoons: 0.7, cavalry: 0.25, artillery: 2.4, ship: 2, armour: 1 };
 const STEP = 2;          // minutes between puffs
 const LIFE = 55;         // minutes a puff of gun smoke lasts
-const FIRE_LIFE = 70;    // and a puff from a fire
+const FIRE_LIFE = 45;    // and a puff from a fire
 const PALL = 90;         // minutes the pall over long fighting lingers
 
 // A soft round puff, drawn once per colour.
@@ -92,12 +92,12 @@ function paintSmoke(ctx, cam, battle, m, col, LOW) {
     for (let t = Math.ceil(t0 / STEP) * STEP; t <= m; t += STEP) {
       if (f.until != null && t > f.until) break;
       const age = m - t;
-      for (let k = 0; k < 4; k++) {
+      for (let k = 0; k < 2; k++) {
         const a = hash(n + 11, t, k) * Math.PI * 2, rr = Math.sqrt(hash(n + 13, t, k)) * f.radius;
         const spread = 1 + age * 0.04;
         const x = f.at[0] + Math.sin(a) * rr * spread + dx * age + (hash(n, t, k + 9) - 0.5) * age * 4;
         const y = f.at[1] + Math.cos(a) * rr * spread + dy * age + (hash(n, t, k + 7) - 0.5) * age * 4;
-        put(dark, x, y, 30 + age * 4.5, 0.22 * (1 - age / FIRE_LIFE) ** 1.3 * Math.min(1, (m - f.from) / 10 + 0.3));
+        put(dark, x, y, 25 + age * 3.5, 0.13 * (1 - age / FIRE_LIFE) ** 1.3 * Math.min(1, (m - f.from) / 10 + 0.3));
       }
     }
   }
