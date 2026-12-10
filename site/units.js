@@ -61,6 +61,9 @@ export function drawUnits(ctx, placed, m, cam, col, ink, { focus } = {}) {
 
 /** A polyline in screen space, cut into pieces about `step` px long. */
 function resample(pts, step) {
+  let total = 0;
+  for (let i = 1; i < pts.length; i++) total += Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+  step = Math.max(step, total / 28);   // never more than about 28 pieces
   const out = [pts[0]];
   for (let i = 1; i < pts.length; i++) {
     const [x0, y0] = pts[i - 1], [x1, y1] = pts[i], L = Math.hypot(x1 - x0, y1 - y0), n = Math.ceil(L / step);
@@ -113,9 +116,14 @@ function drawUnit(ctx, p, col, color, focused, m) {
       for (const [ox, oy, k] of [[-0.3, 0.1, 0.4], [0.05, -0.15, 0.35], [0.32, 0.2, 0.3]]) ctx.fillRect(ox * w - (k * w) / 2, oy * d - (k * d) / 1.2, k * w, k * d * 1.6);
     } else {
       ctx.fillStyle = state === 'destroyed' ? 'transparent' : color;
-      if (state !== 'destroyed') { ctx.shadowColor = col.dark ? 'rgba(0,0,0,0.6)' : 'rgba(60,40,20,0.35)'; ctx.shadowBlur = 4; ctx.shadowOffsetY = 1.5; }
+      if (state !== 'destroyed') {
+        // A soft shadow, cheaply: two offset, faint copies of the block (no canvas blur).
+        const a = ctx.globalAlpha;
+        ctx.fillStyle = 'rgba(60,40,20,0.16)';
+        ctx.fillRect(-w / 2 - 0.5, -d / 2 + 1, w + 1, d + 1.5); ctx.fillRect(-w / 2 + 0.5, -d / 2 + 2, w, d + 1);
+        ctx.globalAlpha = a; ctx.fillStyle = color;
+      }
       ctx.fillRect(-w / 2, -d / 2, w, d);
-      ctx.shadowColor = 'transparent'; ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
       ctx.globalAlpha = state === 'destroyed' ? 0.5 : 1;
       ctx.strokeStyle = state === 'destroyed' ? color : col.surface; ctx.lineWidth = 1; ctx.setLineDash(state === 'destroyed' ? [2, 2] : []);
       ctx.strokeRect(-w / 2, -d / 2, w, d); ctx.setLineDash([]);

@@ -43,15 +43,42 @@ function drift(weather) {
   return [Math.sin(to) * mpm, Math.cos(to) * mpm];
 }
 
+// Smoke is soft, so it is painted on a canvas a third of the map's size and
+// laid over it stretched: it looks the same and costs a small part of the time.
+const smoke = { canvas: null, ctx: null };
+// The minutes a unit was engaged, worked out once per unit.
+const spans = new WeakMap();
+function engagedSpans(u) {
+  if (!spans.has(u)) {
+    const out = [];
+    u.track.forEach((p, i) => { if (p.state === 'engaged') out.push([p.m, u.track[i + 1]?.m ?? Infinity]); });
+    spans.set(u, out);
+  }
+  return spans.get(u);
+}
+
 /** Gun smoke and fire smoke, over the units. */
-export function drawSmoke(ctx, cam, battle, m, col) {
+export function drawSmoke(mainCtx, cam, battle, m, col) {
+  // Close in, the puffs are few and large: a finer canvas, so no banding shows.
+  const LOW = cam.scale > 0.6 ? 2 : 3;
+  const w = Math.ceil(cam.w / LOW), h = Math.ceil(cam.h / LOW);
+  if (!smoke.canvas) { smoke.canvas = document.createElement('canvas'); smoke.ctx = smoke.canvas.getContext('2d'); }
+  if (smoke.canvas.width !== w || smoke.canvas.height !== h) { smoke.canvas.width = w; smoke.canvas.height = h; }
+  const ctx = smoke.ctx;
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, w, h);
+  ctx.setTransform(1 / LOW, 0, 0, 1 / LOW, 0, 0);
+  paintSmoke(ctx, cam, battle, m, col, LOW);
+  mainCtx.save(); mainCtx.imageSmoothingEnabled = true; mainCtx.drawImage(smoke.canvas, 0, 0, cam.w, cam.h); mainCtx.restore();
+}
+
+function paintSmoke(ctx, cam, battle, m, col, LOW) {
   const weather = battle.weather || {};
   const [dx, dy] = drift(weather);
   const gun = puff(col.dark ? 'rgba(170,170,165,0.9)' : 'rgba(244,243,240,0.95)');
   const dark = puff(col.dark ? 'rgba(95,90,85,0.9)' : 'rgba(120,112,104,0.9)');
   const pad = 80, s = cam.scale;
   const put = (img, x, y, r, a) => {
-    const [sx, sy] = cam.toScreen([x, y]), rp = Math.max(2, r * s);
+    const [sx, sy] = cam.toScreen([x, y]), rp = Math.max(LOW, r * s);
     if (sx < -rp - pad || sx > cam.w + rp + pad || sy < -rp - pad || sy > cam.h + rp + pad || a <= 0.004) return;
     ctx.globalAlpha = Math.min(1, a); ctx.drawImage(img, sx - rp, sy - rp, rp * 2, rp * 2);
   };
@@ -78,19 +105,26 @@ export function drawSmoke(ctx, cam, battle, m, col) {
   for (const u of battle.units) {
     const fire = FIRING[u.type];
     if (!fire) continue;
+    const sp = engagedSpans(u);
+    if (!sp.some(([a, b]) => a <= m && b > m - LIFE)) continue;
     const id = idNum(u.id);
     for (let t = Math.ceil((m - LIFE) / STEP) * STEP; t <= m; t += STEP) {
+      if (!sp.some(([a, b]) => a <= t && t < b)) continue;
       const st = trackAt(u.track, t);
-      if (!st || st.state !== 'engaged') continue;
+      if (!st) continue;
       const age = m - t, front = st.frontage || 100;
-      const n = Math.max(1, Math.round((front / 60) * Math.min(fire, 1.5)));
+      // Older smoke is large and faint: half as many puffs, a little larger and
+      // stronger, so the cloud looks the same for far less painting.
+      const old = age > 12;
+      if (old && (t / STEP) % 2) continue;
+      const all = Math.max(1, Math.round((front / 60) * Math.min(fire, 1.5))), n = old ? Math.ceil(all / 2) : all, boost = old ? 1.7 : 1;
       const f = (st.facing * Math.PI) / 180, fx = Math.sin(f), fy = Math.cos(f), ax = Math.cos(f), ay = -Math.sin(f);
       for (let k = 0; k < n; k++) {
         const side = (hash(id, t, k) - 0.5) * front, ahead = (st.depth || 30) / 2 + 6 + hash(id, t, k + 5) * 14;
         const x = st.at[0] + ax * side + fx * ahead + dx * age + (hash(id, t, k + 2) - 0.5) * age * 3;
         const y = st.at[1] + ay * side + fy * ahead + dy * age + (hash(id, t, k + 3) - 0.5) * age * 3;
-        const r = (u.type === 'artillery' ? 22 : 11) + age * (u.type === 'artillery' ? 3.2 : 2.2);
-        put(gun, x, y, r, 0.36 * Math.min(1.3, fire) * (1 - age / LIFE) ** 1.6 * Math.min(1, 0.4 + age));
+        const r = ((u.type === 'artillery' ? 22 : 11) + age * (u.type === 'artillery' ? 3.2 : 2.2)) * (old ? 1.12 : 1);
+        put(gun, x, y, r, 0.36 * boost * Math.min(1.3, fire) * (1 - age / LIFE) ** 1.6 * Math.min(1, 0.4 + age));
       }
     }
   }

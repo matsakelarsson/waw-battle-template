@@ -18,7 +18,7 @@ export function mapColors(el) {
     woods: v('--woods'), woodsEdge: v('--woods-edge'), fields: v('--fields'), village: v('--village'), building: v('--building'),
     road: v('--road'), roadEdge: v('--road-edge'), contour: v('--contour'),
     roof: v('--roof'), roofEdge: v('--roof-edge'), yard: v('--yard'), stone: v('--stone'), square: v('--square'), display: v('--display'), body: v('--body'),
-    dark: document.documentElement.dataset.theme === 'dark',
+    dark: el.closest('[data-theme]')?.dataset.theme === 'dark',
   };
 }
 
@@ -329,4 +329,52 @@ export function scaleBar(cam) {
   const target = 100 / cam.scale;
   const nice = [50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000].find((n) => n >= target * 0.6) || 20000;
   return { px: nice * cam.scale, label: nice >= 1000 ? `${nice / 1000} km` : `${nice} m` };
+}
+
+/**
+ * The terrain drawn once into a picture a margin larger than the map, and
+ * copied from it while time runs or the map is dragged: it changes only when
+ * the zoom does, a feature comes or goes with the time, or the colours change.
+ * While the zoom is changing (a wheel, a pinch, a glide) the picture is
+ * stretched, and drawn afresh, sharp, once the zoom has stood still a moment.
+ */
+export class TerrainLayer {
+  constructor(onIdle) {
+    this.canvas = document.createElement('canvas');
+    this.ctx = this.canvas.getContext('2d');
+    this.key = ''; this.view = null; this.drawnAt = 0; this.timer = 0; this.onIdle = onIdle;
+  }
+  draw(ctx, cam, terrain, m, col, hillshade, el, version) {
+    const M = 160, dpr = window.devicePixelRatio || 1, W = cam.w + 2 * M, H = cam.h + 2 * M;
+    // What the picture depends on besides the view.
+    let shown = '';
+    for (const f of terrain.features) if (f.from != null || f.until != null) shown += (f.from == null || f.from <= m) && (f.until == null || m < f.until) ? '1' : '0';
+    const key = `${W}x${H}@${dpr}|${version}|${hillshade?.complete ? 1 : 0}|${shown}`;
+    const v = this.view, now = performance.now();
+    const fresh = () => {
+      if (this.canvas.width !== Math.round(W * dpr) || this.canvas.height !== Math.round(H * dpr)) { this.canvas.width = Math.round(W * dpr); this.canvas.height = Math.round(H * dpr); }
+      const g = this.ctx;
+      g.setTransform(dpr, 0, 0, dpr, 0, 0);
+      const c = { w: W, h: H, scale: cam.scale, cx: cam.cx, cy: cam.cy };
+      c.toScreen = ([x, y]) => [W / 2 + (x - c.cx) * c.scale, H / 2 - (y - c.cy) * c.scale];
+      drawTerrain(g, c, terrain, m, col, hillshade, el);
+      this.key = key; this.view = { cx: cam.cx, cy: cam.cy, scale: cam.scale }; this.drawnAt = now;
+    };
+    if (!v || key !== this.key) fresh();
+    else if (v.scale !== cam.scale) {
+      if (now - this.drawnAt < 250 || this.stretching) {
+        // Zooming: stretch the picture, and draw it afresh when the zoom rests.
+        this.stretching = true;
+        const f = cam.scale / v.scale;
+        ctx.fillStyle = col.land; ctx.fillRect(0, 0, cam.w, cam.h);
+        ctx.drawImage(this.canvas, cam.w / 2 + (v.cx - cam.cx) * cam.scale - (W / 2) * f, cam.h / 2 + (cam.cy - v.cy) * cam.scale - (H / 2) * f, W * f, H * f);
+        clearTimeout(this.timer);
+        this.timer = setTimeout(() => { this.stretching = false; this.view = null; this.onIdle(); }, 160);
+        return;
+      }
+      fresh();
+    } else if (Math.abs((v.cx - cam.cx) * cam.scale) > M || Math.abs((v.cy - cam.cy) * cam.scale) > M) fresh();
+    const w = this.view;
+    ctx.drawImage(this.canvas, -M + (w.cx - cam.cx) * cam.scale, -M + (cam.cy - w.cy) * cam.scale, W, H);
+  }
 }

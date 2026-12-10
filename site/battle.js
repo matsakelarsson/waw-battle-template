@@ -6,7 +6,7 @@
 // ?theme=light|dark sets the theme.
 import { clock, parseClock } from './battle-time.js';
 import { WAW } from './lists.js';
-import { Camera, drawTerrain, drawTerrainLabels, mapColors, scaleBar } from './map.js';
+import { Camera, TerrainLayer, drawTerrainLabels, mapColors, scaleBar } from './map.js';
 import { drawUnitLabels, drawUnits, placeUnits, unitAt } from './units.js';
 import { airWords, drawAir, drawFlames, drawSmoke } from './sky.js';
 import { drawPeople, personAt, personAtScreen } from './people.js';
@@ -34,10 +34,21 @@ $('battleName').textContent = battle.name;
 if (battle.war) $('home').href = `${WAW}#/war/${encodeURIComponent(battle.war)}${battle.step ? `/${battle.step}` : ''}`;
 const unitsById = new Map(battle.units.map((u) => [u.id, u]));
 const sideInk = new Map(battle.sides.map((s) => [s.id, s.ink]));
-let col = mapColors(root);
+// The map keeps the light theme's colours whatever the page's theme: the
+// light tokens (the :root rules of tokens.css and style.css) are copied onto
+// the map, its buttons and pop-ups; only the page round it turns dark.
+const mapEl = $('mapwrap');
+for (const sheet of document.styleSheets) {
+  let rules;
+  try { rules = sheet.cssRules; } catch { continue; }   // a sheet from elsewhere without CORS
+  for (const r of rules) if (r.selectorText === ':root') for (const name of r.style) if (name.startsWith('--')) mapEl.style.setProperty(name, r.style.getPropertyValue(name).trim());
+}
+mapEl.dataset.theme = 'light';
+let col = mapColors(mapEl), colVersion = 0;
+const terrain = new TerrainLayer(() => draw());
 const inkCache = new Map();
 const ink = (side) => {
-  if (!inkCache.has(side)) inkCache.set(side, getComputedStyle(root).getPropertyValue(`--ink-${sideInk.get(side) || 'none'}`).trim());
+  if (!inkCache.has(side)) inkCache.set(side, getComputedStyle(mapEl).getPropertyValue(`--ink-${sideInk.get(side) || 'none'}`).trim());
   return inkCache.get(side);
 };
 
@@ -56,7 +67,7 @@ if (battle.terrain.hillshade) {
 function draw() {
   cam.keepLocked();   // the person followed stays at the centre
   ctx.clearRect(0, 0, cam.w, cam.h);
-  drawTerrain(ctx, cam, battle.terrain, m, col, hillshade, root);
+  terrain.draw(ctx, cam, battle.terrain, m, col, hillshade, mapEl, colVersion);
   placedUnits = placeUnits(battle.units, m, cam);
   drawUnits(ctx, placedUnits, m, cam, col, ink, { focus });
   // The air over the units (smoke, haze, the light), then people and names on top, legible.
@@ -207,7 +218,7 @@ themeBtn.addEventListener('click', () => {
   root.dataset.theme = root.dataset.theme === 'dark' ? 'light' : 'dark';
   const url = new URL(location.href); url.searchParams.set('theme', root.dataset.theme); history.replaceState(null, '', url);
 });
-new MutationObserver(() => { col = mapColors(root); inkCache.clear(); clearGroundCache(); renderLegend(battle); themeLabel(); dial.draw(); draw(); }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
+new MutationObserver(() => { col = mapColors(mapEl); colVersion++; inkCache.clear(); clearGroundCache(); renderLegend(battle); themeLabel(); dial.draw(); draw(); }).observe(root, { attributes: true, attributeFilter: ['data-theme'] });
 
 // The address, on load and when it changes by hand.
 function readHash() {

@@ -52,7 +52,7 @@ export function renderLegend(battle) {
   const g = battle.terrain.ground, groundKinds = [...new Set([g.default?.kind, ...g.areas.map((a) => a.kind)].filter(Boolean))];
   const ground = groundKinds.length ? `<h3>The ground</h3><ul class="groundkeys">${groundKinds.map((k) => {
     const text = k === g.default?.kind ? g.default.text : GROUND_KINDS[k].text;
-    return `<li><img src="${groundSwatch(k, document.documentElement)}" alt=""><span><b>${esc(groundName(k))}</b>${k === g.default?.kind ? ' (most of the field)' : ''}: ${esc(text)}</span></li>`;
+    return `<li><img src="${groundSwatch(k, document.getElementById('mapwrap') || document.documentElement)}" alt=""><span><b>${esc(groundName(k))}</b>${k === g.default?.kind ? ' (most of the field)' : ''}: ${esc(text)}</span></li>`;
   }).join('')}</ul><p class="keynote">Tap the map for what the ground was at that spot.${battle.terrain.hillshade?.method ? ` ${esc(battle.terrain.hillshade.method)}` : ''}</p>` : '';
   const w = battle.weather;
   const air = w && (w.text || w.fires?.length) ? `<h3>The air</h3>${w.text ? `<p class="keynote">${esc(w.text)}</p>` : ''}${w.fires.map((f) => `<p class="keynote"><b>${esc(f.name)}</b>${f.text ? `: ${esc(f.text)}` : ''}</p>`).join('')}<p class="keynote">Gun smoke rises wherever a unit is engaged; the cloud button over the map switches smoke and haze off.</p>` : '';
