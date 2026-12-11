@@ -23,6 +23,51 @@ function smooth(line) {
 const isLonLat = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
 const ID = /^[a-z0-9][a-z0-9-]*$/;
 
+/**
+ * The places the moments can name: every named feature, the settlements its
+ * blocks belong to, and the ground areas drawn with a label. Each is found in
+ * the text under its name, under the name without a trailing "(…)" and the
+ * capitalised name inside it ("Redoubt No. 1 (Canrobert's Hill)" is also
+ * "Redoubt No. 1" and "Canrobert's Hill"), with a leading "The" also as "the",
+ * and under its aliases. Features sharing a name are one place.
+ */
+export function gazetteer(features, ground) {
+  const byName = new Map();
+  const add = (name, ref, pts, aliases = []) => {
+    if (!byName.has(name)) byName.set(name, { name, features: [], areas: [], box: [Infinity, Infinity, -Infinity, -Infinity], names: new Set() });
+    const p = byName.get(name);
+    if (ref.f != null) p.features.push(ref.f); else p.areas.push(ref.a);
+    for (const [x, y] of pts) { p.box[0] = Math.min(p.box[0], x); p.box[1] = Math.min(p.box[1], y); p.box[2] = Math.max(p.box[2], x); p.box[3] = Math.max(p.box[3], y); }
+    const plain = name.replace(/\s*\(([^)]*)\)\s*$/, '');
+    for (const n of [name, plain, ...(/\(([A-Z][^)]*)\)\s*$/.exec(name)?.slice(1) || []), ...aliases]) {
+      p.names.add(n);
+      if (/^The /.test(n)) p.names.add(`the ${n.slice(4)}`);
+    }
+  };
+  const points = (f) => f.at ? [f.at] : (f.lines || f.polygons || []).flat();
+  features.forEach((f, i) => {
+    if (f.name && f.kind !== 'block') add(f.name, { f: i }, points(f), f.aliases);
+    if (f.kind === 'block' && f.settlement) add(f.settlement, { f: i }, points(f));
+  });
+  ground.areas.forEach((a, i) => { if (a.label) add(a.label, { a: i }, a.polygons.flat()); });
+  return [...byName.values()].map((p) => ({ name: p.name, features: p.features, areas: p.areas, box: p.box.map((v) => Math.round(v)), names: [...p.names] }));
+}
+
+/** Where `text` names a place: [from, to, place index] for each mention, longest names first, none overlapping. */
+export function mentions(text, places) {
+  const names = places.flatMap((p, i) => p.names.map((n) => [n, i])).sort((a, z) => z[0].length - a[0].length);
+  const found = [], word = /[\p{L}\p{N}]/u;
+  for (const [n, i] of names) {
+    for (let k = text.indexOf(n); k !== -1; k = text.indexOf(n, k + 1)) {
+      const a = k, z = k + n.length;
+      if (word.test(text[a - 1] || '') || word.test(text[z] || '')) continue;
+      if (found.some(([b, y]) => a < y && z > b)) continue;
+      found.push([a, z, i]);
+    }
+  }
+  return found.sort((a, z) => a[0] - z[0]);
+}
+
 export function compileBattle(b, { terrain = null } = {}) {
   const errors = [], warnings = [];
   const err = (m) => errors.push(m), warn = (m) => warnings.push(m);
@@ -87,6 +132,10 @@ export function compileBattle(b, { terrain = null } = {}) {
     } else out.at = place(f.at, where);
     if (f.text) out.text = f.text;
     if (f.named === false) out.named = false;   // drawn without its name (tap it for the name)
+    if (f.aliases != null) {
+      if (!Array.isArray(f.aliases) || !f.aliases.every((a) => typeof a === 'string' && a.trim())) err(`${where}: aliases must be a list of names`);
+      else out.aliases = f.aliases;   // other names the moments use for it ("No. 4" for "Redoubt No. 4")
+    }
     if (f.settlement) out.settlement = f.settlement;
     if (f.from) out.from = time(f.from, where);
     if (f.until) out.until = time(f.until, where);
@@ -205,6 +254,12 @@ export function compileBattle(b, { terrain = null } = {}) {
     });
   }
 
+  const places = gazetteer(features, ground);
+  for (const mo of moments) {
+    mo.links = mo.body.map((text) => mentions(text, places));
+    mo.places = [...new Set(mo.links.flat().map((l) => l[2]))];
+  }
+
   let hillshade = null;
   if (T.relief) {
     if (!terrain) warn('terrain.relief is set but terrain/terrain.json is missing: run node tools/terrain.mjs');
@@ -219,7 +274,7 @@ export function compileBattle(b, { terrain = null } = {}) {
     id: b.id, name: b.name, war: b.war || null, step: b.step || null,
     day, start: t0, end: t1,
     view: { center: v.center, size: v.size_km.map((k) => k * 1000) },
-    sides, terrain: { hillshade, ground, features }, units, people, moments, weather,
+    sides, terrain: { hillshade, ground, features }, places, units, people, moments, weather,
     notes: b.notes || [], sources: b.sources || [],
   };
   return { battle, errors, warnings };

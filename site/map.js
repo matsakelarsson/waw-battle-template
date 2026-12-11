@@ -332,7 +332,7 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
  * (towns and villages, drawn before the units' names) or 'rest' (drawn after,
  * where they do not cover a unit or its name); `taken` holds the boxes in use.
  */
-export function drawTerrainLabels(ctx, cam, terrain, m, col, which, taken = []) {
+export function drawTerrainLabels(ctx, cam, terrain, m, col, which, taken = [], mentioned = new Set()) {
   const T = (p) => cam.toScreen(p);
   const visible = (f) => f.from == null || f.from <= m ? (f.until == null || m < f.until) : false;
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
@@ -349,13 +349,19 @@ export function drawTerrainLabels(ctx, cam, terrain, m, col, which, taken = []) 
   // Named woods, ponds and wet ground, and the areas given a label (a canal's banks).
   for (const a of terrain.ground?.areas || []) if (a.label) { const r = a.polygons[0]; labels.push({ kind: a.kind === 'meadow' ? 'stream' : a.kind, name: a.label, label: r[Math.floor(r.length / 4)] }); }
   for (const [name, e] of places) labels.push({ kind: blockCount.get(name) > 12 ? 'town' : 'village', name, label: [e.x / e.n, e.y / e.n] });
+  const done = new Set();
   for (const f of labels) {
-    // Inside towns only the town's name; the rest show when tapped.
-    if (!f.name || !visible(f) || HIDDEN_LABELS.has(f.kind) || f.named === false) continue;
-    const place = f.kind === 'town' || f.kind === 'village';
-    if ((which === 'places') !== place) continue;
-    const big = f.kind === 'town' || f.kind === 'hill' || f.kind === 'river';
-    if (!big && cam.scale < 0.12 && f.kind !== 'village') continue;
+    // The places the moment names come first, whatever the zoom; they are not drawn again after.
+    const told = mentioned.has(f.name);
+    if (told !== (which === 'mentioned') || !f.name || !visible(f) || done.has(f.name)) continue;
+    if (!told) {
+      // Inside towns only the town's name; the rest show when tapped.
+      if (HIDDEN_LABELS.has(f.kind) || f.named === false) continue;
+      const place = f.kind === 'town' || f.kind === 'village';
+      if ((which === 'places') !== place) continue;
+      const big = f.kind === 'town' || f.kind === 'hill' || f.kind === 'river';
+      if (!big && cam.scale < 0.12 && f.kind !== 'village') continue;
+    }
     let at;
     if (f.label) at = T(f.label);
     else if (f.at) at = T(f.at);
@@ -365,15 +371,42 @@ export function drawTerrainLabels(ctx, cam, terrain, m, col, which, taken = []) 
     if (at[0] < -50 || at[0] > cam.w + 50 || at[1] < -20 || at[1] > cam.h + 20) continue;
     ctx.font = `${f.kind === 'town' ? 600 : 500} ${f.kind === 'town' ? 14 : 12}px ${col.body}`;
     const tw = ctx.measureText(f.name).width, box = [at[0] - tw / 2 - 2, at[1] - 8, at[0] + tw / 2 + 2, at[1] + 8];
-    if (taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
-    taken.push(box);
+    if (!told && taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
+    taken.push(box); done.add(f.name);
     const italic = f.kind === 'hill' || f.kind === 'stream' || f.kind === 'river' || f.kind === 'woods' || f.kind === 'marsh' || f.kind === 'ditch';
     ctx.font = `${italic ? 'italic ' : ''}${f.kind === 'town' ? 600 : 500} ${f.kind === 'town' ? 14 : 12}px ${italic ? col.display : col.body}`;
     ctx.strokeStyle = col.halo; ctx.lineWidth = 3; ctx.strokeText(f.name, at[0], at[1]);
     ctx.fillStyle = f.kind === 'stream' || f.kind === 'river' || f.kind === 'ditch' ? col.river : col.muted;
-    if (f.kind === 'town' || f.kind === 'village') ctx.fillStyle = col.ink;
+    if (f.kind === 'town' || f.kind === 'village' || told) ctx.fillStyle = col.ink;
     ctx.fillText(f.name, at[0], at[1]);
   }
+}
+
+/** A place picked from the text, outlined on the map in the accent colour; `a` fades it (0 to 1). */
+export function drawPlaceMark(ctx, cam, terrain, place, a, col) {
+  const T = (p) => cam.toScreen(p);
+  ctx.save();
+  ctx.globalAlpha = a; ctx.strokeStyle = col.accent; ctx.fillStyle = col.accent; ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const shapes = [...place.features.map((i) => terrain.features[i]), ...place.areas.map((i) => terrain.ground.areas[i])];
+  for (const f of shapes) {
+    if (f.polygons) for (const ring of f.polygons) {
+      ctx.beginPath(); ring.forEach((p, k) => { const [x, y] = T(p); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath();
+      ctx.globalAlpha = a * 0.12; ctx.fill(); ctx.globalAlpha = a; ctx.lineWidth = 2.5; ctx.stroke();
+    } else if (f.lines) for (const line of f.lines) {
+      ctx.beginPath(); line.forEach((p, k) => { const [x, y] = T(p); k ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+      ctx.globalAlpha = a * 0.35; ctx.lineWidth = 9; ctx.stroke();
+    } else if (f.at) {
+      const [x, y] = T(f.at);
+      ctx.globalAlpha = a; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(x, y, 20, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+  // A small place (a redoubt, a church) may lie under the units: a ring round it as well.
+  const [x0, y1] = T([place.box[0], place.box[1]]), [x1, y0] = T([place.box[2], place.box[3]]);
+  const r = Math.hypot(x1 - x0, y1 - y0) / 2;
+  if (r < 30 && !shapes.every((f) => f.at)) {
+    ctx.globalAlpha = a; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc((x0 + x1) / 2, (y0 + y1) / 2, Math.max(22, r + 12), 0, Math.PI * 2); ctx.stroke();
+  }
+  ctx.restore();
 }
 
 /** A scale bar for the camera: a round length about 100 px long. */

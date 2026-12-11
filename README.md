@@ -71,7 +71,8 @@ Words follow World at War's glossary. Times are local clock times,
   block of houses, with its `settlement`), `street`s, a `square`, a `wall`
   with `gate`s, a `moat`, and a `castle` and `church` (polygon or point).
   `from` and `until` (times) show a feature only for part of the battle (a
-  village set on fire).
+  village set on fire). `aliases` lists other names the moments use for a
+  feature (`["No. 4"]` for "Redoubt No. 4"; "the castle"): see `moments`.
 - `units`: `id`, `side`, `name`, `short` (a label for when zoomed out),
   `type` and `echelon` (`site/lists.js`), `strength`, `commander` (a person's
   id), and a `track` of timed points: `{ t, at, facing, frontage_m, depth_m,
@@ -89,7 +90,15 @@ Words follow World at War's glossary. Times are local clock times,
   value]], view: { center, size_km } }`. The panel tells the latest moment at
   or before the time on the dial; `view` frames the map when the site opens at
   that moment. After that the map moves only when the reader moves it or
-  follows someone.
+  follows someone, or taps a place in the text. Places are found in the text
+  by the build: a feature's or ground area's name (and a settlement's, from
+  its blocks), the name without a trailing "(…)" and the capitalised name
+  inside one ("Redoubt No. 3 (Arabtabia)" is also "Redoubt No. 3" and
+  "Arabtabia"), a leading "The" also as "the", and its `aliases`; matching is
+  case-sensitive and whole words. Each place found is a link that puts it at
+  the map's centre and outlines it, and is named on the map, whatever the
+  zoom, while the moment is told. Reword a name that is not the place
+  ("Battery No. 3" would be Redoubt No. 3).
 - `weather` (optional): `text` and `source` for the key; `light: { first,
   last }` (times of first and last light: the map warms at dawn, dims at dusk
   and darkens after); `haze: [{ t, amount }]` (0 clear to 1 thick, straight

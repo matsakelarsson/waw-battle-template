@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import YAML from 'yaml';
 import { clock, lerpAngle, minutes, parseClock, pathUntil, projection, trackAt } from '../site/battle-time.js';
-import { compileBattle } from '../tools/compile.mjs';
+import { compileBattle, gazetteer, mentions } from '../tools/compile.mjs';
 import { momentAt } from '../site/panel.js';
 
 test('battle time counts minutes from midnight of the first day, and past it', () => {
@@ -107,4 +107,24 @@ test('someone riding with a unit stays with it, then rides to their next place i
   assert.deepEqual(personAt(p, 90, units).at, [0, 0]);   // 2 km at 200 m a minute: sets off at 90
   assert.deepEqual(personAt(p, 95, units).at, [1000, 0]);
   assert.deepEqual(personAt(p, 100, units).at, [2000, 0]);
+});
+
+test('places are found in a moment by name, part of a name, a leading "the" and aliases', () => {
+  const features = [
+    { kind: 'earthwork', name: 'Redoubt No. 1 (Canrobert\'s Hill)', lines: [[[0, 0], [10, 10]]], aliases: ['No. 1'] },
+    { kind: 'earthwork', name: 'Redoubt No. 10', lines: [[[50, 0], [60, 10]]] },
+    { kind: 'hill', name: 'The Causeway Heights', at: [100, 100] },
+    { kind: 'block', settlement: 'Kadikoi', polygons: [[[200, 200], [220, 200], [220, 220]]] },
+    { kind: 'block', settlement: 'Kadikoi', polygons: [[[230, 200], [240, 210], [235, 230]]] },
+  ];
+  const places = gazetteer(features, { areas: [{ kind: 'marsh', label: 'Wet ground', polygons: [[[0, 0], [1, 1], [0, 1]]] }] });
+  assert.deepEqual(places.map((p) => p.name), ['Redoubt No. 1 (Canrobert\'s Hill)', 'Redoubt No. 10', 'The Causeway Heights', 'Kadikoi', 'Wet ground']);
+  assert.deepEqual(places[3].box, [200, 200, 240, 230]);
+  const text = "Canrobert's Hill falls; No. 1 and No. 10 are lost, the Causeway Heights held, Kadikoikoi is no place, Kadikoi is.";
+  const said = (t) => mentions(t, places).map(([a, z, i]) => [t.slice(a, z), places[i].name]);
+  assert.deepEqual(said(text), [
+    ["Canrobert's Hill", "Redoubt No. 1 (Canrobert's Hill)"], ['No. 1', "Redoubt No. 1 (Canrobert's Hill)"],
+    ['the Causeway Heights', 'The Causeway Heights'], ['Kadikoi', 'Kadikoi'],
+  ]);
+  assert.deepEqual(said('Redoubt No. 10 and No. 1.'), [['Redoubt No. 10', 'Redoubt No. 10'], ['No. 1', "Redoubt No. 1 (Canrobert's Hill)"]]);
 });

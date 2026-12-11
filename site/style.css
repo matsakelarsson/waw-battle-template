@@ -106,6 +106,8 @@ header#top .iconbtn { box-shadow: none; }
 .events .who { color: var(--muted); }
 .events .who b { color: var(--ink); }
 .events .later { opacity: 0.5; }
+.placelink { padding: 0; border: 0; background: none; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted color-mix(in oklab, currentColor 55%, transparent); text-underline-offset: 3px; }
+.placelink:hover, .placelink:focus-visible { color: var(--accent); text-decoration-style: solid; }
 .evt { padding: 0; border: 0; background: none; text-align: start; cursor: pointer; }
 .evt:hover { text-decoration: underline; }
 .evt time { font-variant-numeric: tabular-nums; font-weight: 600; margin-inline-end: 4px; }

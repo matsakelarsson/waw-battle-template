@@ -20,7 +20,16 @@ export function momentAt(moments, m) {
 export function renderMoment(battle, mo) {
   $('eyebrow').innerHTML = `<b>${esc(battle.name)}</b> · ${esc(dateText(battle.day))}${mo ? ` · ${esc(clock(mo.m))}` : ''}`;
   $('momentTitle').textContent = mo ? mo.title : battle.name;
-  $('momentBody').innerHTML = mo ? mo.body.map((p) => `<p>${esc(p)}</p>`).join('') : '';
+  // The places named in the text are links: they put the place at the map's centre.
+  const linked = (text, links = []) => {
+    let out = '', at = 0;
+    for (const [a, z, i] of links) {
+      out += `${esc(text.slice(at, a))}<button type="button" class="placelink" data-place="${i}" title="Show ${esc(battle.places[i].name)} on the map">${esc(text.slice(a, z))}</button>`;
+      at = z;
+    }
+    return out + esc(text.slice(at));
+  };
+  $('momentBody').innerHTML = mo ? mo.body.map((p, k) => `<p>${linked(p, mo.links?.[k])}</p>`).join('') : '';
   const facts = $('facts');
   facts.hidden = !mo?.facts?.length;
   facts.innerHTML = mo?.facts?.length ? mo.facts.map((f) => `<dt>${esc(f[0])}</dt><dd>${esc(f[1])}</dd>`).join('') : '';

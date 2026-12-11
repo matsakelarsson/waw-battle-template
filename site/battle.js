@@ -6,7 +6,7 @@
 // ?theme=light|dark sets the theme.
 import { clock, parseClock } from './battle-time.js';
 import { WAW } from './lists.js';
-import { Camera, TerrainLayer, drawTerrainLabels, mapColors, scaleBar } from './map.js';
+import { Camera, TerrainLayer, drawPlaceMark, drawTerrainLabels, mapColors, scaleBar } from './map.js';
 import { drawUnitLabels, drawUnits, placeUnits, unitAt } from './units.js';
 import { airWords, drawAir, drawFlames, drawSmoke } from './sky.js';
 import { drawPeople, personAt, personAtScreen } from './people.js';
@@ -54,6 +54,7 @@ const ink = (side) => {
 
 // State: the minute shown, who is followed, and the moment told.
 let m = battle.start, followed = null, moment = null, placedUnits = [], placedPeople = [], focus = null, air = true;
+let marked = null, markRaf = 0;   // a place named in the text, outlined on the map
 
 const canvas = $('map'), ctx = canvas.getContext('2d');
 const cam = new Camera(canvas, () => draw());
@@ -75,9 +76,13 @@ function draw() {
   drawFlames(ctx, cam, battle, m);
   placedPeople = drawPeople(ctx, battle.people, m, cam, col, ink, unitsById, followed);
   const taken = placedPeople.map((q) => [q.x - q.r, q.y - q.r, q.x + q.r, q.y + q.r]);
-  drawTerrainLabels(ctx, cam, battle.terrain, m, col, 'places', taken);
+  // The places the moment names: outlined while picked, and always named.
+  if (marked) drawPlaceMark(ctx, cam, battle.terrain, battle.places[marked.i], markAlpha(), col);
+  const told = new Set((moment?.places || []).map((i) => battle.places[i].name));
+  drawTerrainLabels(ctx, cam, battle.terrain, m, col, 'mentioned', taken, told);
+  drawTerrainLabels(ctx, cam, battle.terrain, m, col, 'places', taken, told);
   drawUnitLabels(ctx, placedUnits, cam, col, taken);
-  drawTerrainLabels(ctx, cam, battle.terrain, m, col, 'rest', taken);
+  drawTerrainLabels(ctx, cam, battle.terrain, m, col, 'rest', taken, told);
   const bar = scaleBar(cam);
   $('scalebar').firstElementChild.style.width = `${bar.px}px`;
   $('scalebar').lastElementChild.textContent = bar.label;
@@ -167,6 +172,47 @@ $('events').addEventListener('click', (e) => {
   const v = Number(b.dataset.m);
   dial.setValue(v); setTime(v); writeHash();
 });
+
+// A place named in the moment's text: tapped, the map glides to put it at the
+// centre (zooming out if it does not fit, in if it would be a speck) and
+// outlines it for a few seconds; pointed at, it is outlined while pointed at.
+const MARK_MS = 3500;
+function markAlpha() {
+  if (!marked) return 0;
+  if (marked.hold) return 1;
+  const t = (performance.now() - marked.t0) / MARK_MS;
+  return t < 0.7 ? 1 : Math.max(0, 1 - (t - 0.7) / 0.3);
+}
+function mark(i, hold) {
+  marked = { i, t0: performance.now(), hold };
+  cancelAnimationFrame(markRaf);
+  const tick = () => {
+    draw();
+    if (marked && !marked.hold && markAlpha() <= 0) { marked = null; draw(); return; }
+    if (marked && !marked.hold) markRaf = requestAnimationFrame(tick);
+  };
+  markRaf = requestAnimationFrame(tick);
+}
+function showPlace(i) {
+  const p = battle.places[i];
+  if (!p) return;
+  const [x0, y0, x1, y1] = p.box, center = [(x0 + x1) / 2, (y0 + y1) / 2];
+  const fit = cam.framing(center, [Math.max((x1 - x0) * 1.6, 2500), Math.max((y1 - y0) * 1.6, 1600)]).scale;
+  // Keep the zoom if the place fits and is not lost in a wide view.
+  const scale = cam.scale <= fit && cam.scale >= fit * 0.45 ? cam.scale : fit;
+  if (followed) follow(null);
+  cam.byHand = true;
+  cam.go({ cx: center[0], cy: center[1], scale });
+  writeHash();
+  mark(i, false);
+  // On a phone the text is below the map: bring the map back into view.
+  const r = mapEl.getBoundingClientRect();
+  if (r.top < -r.height / 3 || r.top > innerHeight - r.height / 2) mapEl.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth', block: 'start' });
+}
+const body = $('momentBody');
+body.addEventListener('click', (e) => { const b = e.target.closest('.placelink'); if (b) showPlace(Number(b.dataset.place)); });
+body.addEventListener('pointerover', (e) => { const b = e.target.closest('.placelink'); if (b && e.pointerType === 'mouse' && !(marked && !marked.hold)) mark(Number(b.dataset.place), true); });
+body.addEventListener('pointerout', (e) => { const b = e.target.closest('.placelink'); if (b && marked?.hold) { marked = null; draw(); } });
 
 // Dragging the map lets go of the person followed.
 cam.onUnlock = () => { follow(null); writeHash(); };
