@@ -37,7 +37,9 @@
   --road: #4a4740; --road-edge: #6d6658; --contour: rgba(214, 186, 140, 0.30);
 }
 * { box-sizing: border-box; }
-html, body { margin: 0; }
+/* A sideways two-finger swipe belongs to the dial and the map, never to the
+   browser's back and forward (the dial only cancels a swipe that starts sideways). */
+html, body { margin: 0; overscroll-behavior-x: none; }
 body { background: var(--bg); color: var(--ink); font: 400 16px/1.55 var(--body); }
 a { color: var(--accent); }
 button, select { font: inherit; color: inherit; }
