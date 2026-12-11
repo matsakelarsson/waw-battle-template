@@ -196,20 +196,26 @@ export function drawAir(ctx, cam, battle, m, col) {
   }
 }
 
-/** The tint of the light at minute m: warm at first light, warm then blue towards the last, dark after it. */
+/** The tint of the light at minute m: night, lifting through the 45 minutes before
+ * first light into a warm dawn that fades over the next 45; warm towards the
+ * last light, then through dusk back to night. Every change is a blend, never a step. */
+const NIGHT = { c: [0x5b, 0x65, 0x85], a: 0.55 }, DAWN = { c: [0xf2, 0xc7, 0x9a], a: 0.45 };
+const EVENING = { c: [0xe9, 0xb4, 0x8c], a: 0.4 }, DUSK = { c: [0xc7, 0x9a, 0x88], a: 0.5 };
+const DAY = (t) => ({ c: t.c, a: 0 });
+function blend(x, y, f) {
+  f = Math.max(0, Math.min(1, f)); f = f * f * (3 - 2 * f); // eased, so neither end has a corner
+  const c = x.c.map((v, i) => Math.round(v + (y.c[i] - v) * f));
+  return { c: `rgb(${c.join(',')})`, a: x.a + (y.a - x.a) * f };
+}
 export function lightAt(light, m) {
   if (!light) return null;
   const { first, last } = light;
-  if (m < first + 45) {
-    const f = Math.max(0, Math.min(1, (first + 45 - m) / 45));
-    return m < first ? { c: '#5b6585', a: 0.55 } : { c: '#f2c79a', a: 0.45 * f };
-  }
-  if (m > last - 50) {
-    if (m < last) return { c: '#e9b48c', a: 0.4 * (1 - (last - m) / 50) };
-    const f = Math.min(1, (m - last) / 40);
-    return { c: f < 0.5 ? '#c79a88' : '#5b6585', a: 0.4 + 0.2 * f };
-  }
-  return null;
+  if (m < first) return blend(NIGHT, DAWN, (m - (first - 45)) / 45);
+  if (m < first + 45) return blend(DAWN, DAY(DAWN), (m - first) / 45);
+  if (m < last - 50) return null;
+  if (m < last) return blend(DAY(EVENING), EVENING, (m - (last - 50)) / 50);
+  if (m < last + 20) return blend(EVENING, DUSK, (m - last) / 20);
+  return blend(DUSK, NIGHT, (m - last - 20) / 25);
 }
 
 /** For the panel: how the air was at minute m, in a few words. */
