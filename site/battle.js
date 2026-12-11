@@ -14,8 +14,9 @@ import { drawPeople, personAt, personAtScreen } from './people.js';
 import { groundPop, momentAt, renderEvents, renderLegend, renderMoment, renderNotes, renderPeople, unitPop } from './panel.js';
 import { clearGroundCache } from './ground.js';
 
-// The shared files come from World at War; on a local server, from a local
-// World at War build when one is running on port 8000 (tools/serve.mjs says so).
+// The shared files come from World at War; with ?localshared on a local
+// server, from a local World at War build (`npm run build`, then
+// `PORT=8000 node tools/serve.mjs` there, without --dev).
 const local = ['localhost', '127.0.0.1'].includes(location.hostname) && new URLSearchParams(location.search).has('localshared');
 const SHARED = local ? 'http://localhost:8000/shared/v1/' : `${WAW}shared/v1/`;
 const { Dial } = await import(`${SHARED}dial.js`);
