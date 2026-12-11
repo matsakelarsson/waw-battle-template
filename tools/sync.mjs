@@ -1,27 +1,99 @@
-// Brings a battle repository up to date with the template: copies the
-// template's site/, tools/, tests/, workflow and package files over the
-// battle's, leaving its battle.yaml, terrain/ and README.md alone.
+// Brings battle repositories up to date with the template: copies the
+// template's site/, tools/, tests/, git hooks, workflow and package files over
+// the battle's, leaving its battle.yaml, terrain/, research/ and README.md
+// alone. Battle repositories are clones next to the template (../waw-battle-<id>).
 //
-//   node tools/sync.mjs ../waw-battle-lutzen-1632        (run from the template)
+//   node tools/sync.mjs ../waw-battle-lutzen-1632   copy into one battle (run from the template)
+//   node tools/sync.mjs --all                       copy into every battle next to the template,
+//                                                   then test and build each
+//   node tools/sync.mjs --check [--staged] [battle]  exit 1 if the battle (default: this repository)
+//                                                   differs from the template's working tree;
+//                                                   --staged: what is staged in the battle
 //
-// Then look at the diff in the battle repository, build, test and commit there.
+// Copying also points the battle's git at the template's hooks (.githooks/),
+// whose pre-commit runs --check --staged: a battle commit then cannot leave
+// out a template change, synced or not yet.
+import { execFileSync } from 'node:child_process';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
 import { cp, readdir, rm } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-const TEMPLATE = fileURLToPath(new URL('..', import.meta.url));
-const target = process.argv[2] && resolve(process.argv[2]);
-if (!target || !existsSync(join(target, 'battle.yaml'))) {
-  console.error('usage: node tools/sync.mjs <battle repository with a battle.yaml>');
-  process.exit(1);
+const HERE = resolve(fileURLToPath(new URL('..', import.meta.url)));
+// This script runs from the template, or from a battle's copy of it.
+const TEMPLATE = process.env.WAW_TEMPLATE ? resolve(process.env.WAW_TEMPLATE)
+  : basename(HERE) === 'waw-battle-template' ? HERE : resolve(HERE, '../waw-battle-template');
+const COPY = ['site', 'tools', 'tests', '.githooks', '.github/workflows/pages.yml', 'package.json', 'package-lock.json', 'BATTLES.md', 'LICENSE', '.gitignore'];
+const isBattle = (dir) => existsSync(join(dir, 'battle.yaml')) && resolve(dir) !== TEMPLATE;
+
+/** Every file under a path (or the path itself), relative to root. */
+function files(root, p) {
+  const full = join(root, p);
+  if (!existsSync(full)) return [];
+  if (!statSync(full).isDirectory()) return [p];
+  return readdirSync(full, { withFileTypes: true }).flatMap((d) => files(root, join(p, d.name)));
 }
-const COPY = ['site', 'tools', 'tests', '.github/workflows/pages.yml', 'package.json', 'package-lock.json', 'BATTLES.md', 'LICENSE', '.gitignore'];
-for (const p of COPY) {
-  const from = join(TEMPLATE, p), to = join(target, p);
-  if (!existsSync(from)) continue;
-  // A folder is replaced whole, so files the template dropped go too.
-  if ((await readdir(TEMPLATE, { withFileTypes: true })).some((d) => d.name === p && d.isDirectory())) await rm(to, { recursive: true, force: true });
-  await cp(from, to, { recursive: true });
-  console.log(`synced ${p}`);
+
+/** The files git has staged under a path, relative to root. */
+function staged(root, p) {
+  return execFileSync('git', ['-C', root, 'ls-files', '--cached', '--', p], { encoding: 'utf8' }).split('\n').filter(Boolean);
+}
+
+/** The files where a battle (its working tree, or what it has staged) differs from the template, each with how. */
+function differences(target, fromIndex) {
+  const out = [];
+  const read = fromIndex ? (f) => execFileSync('git', ['-C', target, 'show', `:${f}`], { maxBuffer: 1 << 28 }) : (f) => readFileSync(join(target, f));
+  for (const p of COPY) {
+    const ours = new Set(files(TEMPLATE, p)), theirs = new Set(fromIndex ? staged(target, p) : files(target, p));
+    for (const f of ours) {
+      if (!theirs.has(f)) out.push(`missing   ${f}`);
+      else if (!readFileSync(join(TEMPLATE, f)).equals(read(f))) out.push(`differs   ${f}`);
+    }
+    for (const f of theirs) if (!ours.has(f)) out.push(`extra     ${f}`);
+  }
+  return out;
+}
+
+async function sync(target) {
+  for (const p of COPY) {
+    const from = join(TEMPLATE, p), to = join(target, p);
+    if (!existsSync(from)) continue;
+    // A folder is replaced whole, so files the template dropped go too.
+    if ((await readdir(TEMPLATE, { withFileTypes: true })).some((d) => d.name === p && d.isDirectory())) await rm(to, { recursive: true, force: true });
+    await cp(from, to, { recursive: true });
+  }
+  if (existsSync(join(target, '.git'))) execFileSync('git', ['-C', target, 'config', 'core.hooksPath', '.githooks']);
+  console.log(`synced ${basename(target)}`);
+}
+
+const args = process.argv.slice(2);
+if (args[0] === '--check') {
+  const fromIndex = args[1] === '--staged';
+  const target = resolve(args[fromIndex ? 2 : 1] || HERE);
+  if (target === TEMPLATE) process.exit(0);
+  if (!existsSync(TEMPLATE)) { console.log(`sync check skipped: no template at ${TEMPLATE} (set WAW_TEMPLATE)`); process.exit(0); }
+  const diff = differences(target, fromIndex);
+  if (diff.length) {
+    console.error(`${basename(target)}${fromIndex ? ' as staged' : ''} is out of step with the template (${TEMPLATE}):\n  ${diff.join('\n  ')}`);
+    console.error(`Run \`node tools/sync.mjs ${relative(TEMPLATE, target)}\` in the template, then build, test and \`git add\` the files; or, if the template change is not ready for this battle, commit with --no-verify.`);
+    process.exit(1);
+  }
+} else if (args[0] === '--all') {
+  const parent = dirname(TEMPLATE);
+  const battles = readdirSync(parent).filter((d) => d.startsWith('waw-battle-')).map((d) => join(parent, d)).filter(isBattle);
+  let failed = 0;
+  for (const target of battles) {
+    await sync(target);
+    for (const cmd of [['npm', 'test'], ['npm', 'run', 'build']]) {
+      try { execFileSync(cmd[0], cmd.slice(1), { cwd: target, stdio: 'pipe' }); }
+      catch (e) { failed++; console.error(`  ${cmd.join(' ')} failed in ${basename(target)}:\n${String(e.stdout).slice(-2000)}${String(e.stderr).slice(-2000)}`); }
+    }
+  }
+  console.log(`${battles.length} battles synced${failed ? `, ${failed} failures` : ', tested and built'}; look at each diff, then commit and push each`);
+  process.exit(failed ? 1 : 0);
+} else if (args[0] && isBattle(resolve(args[0]))) {
+  await sync(resolve(args[0]));
+} else {
+  console.error('usage: node tools/sync.mjs <battle repository> | --all | --check [--staged] [battle repository]');
+  process.exit(2);
 }

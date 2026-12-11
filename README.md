@@ -38,6 +38,7 @@ npm test                     # unit tests, no build
 node tools/terrain.mjs       # elevation → terrain/ (once, and when the view changes)
 npm run build                # check battle.yaml and write dist/
 node tools/serve.mjs         # http://localhost:8080/
+node tools/probe.mjs --phone '#/t/10:00' shot.png   # a screenshot in a headless browser
 ```
 
 | File | What it is |
@@ -47,7 +48,9 @@ node tools/serve.mjs         # http://localhost:8080/
 | `site/` | The page; it loads the dial, chevrons and colour tokens from World at War's `shared/v1/` |
 | `tools/compile.mjs` | Checks `battle.yaml` and compiles it to `dist/data/battle.json` |
 | `tools/terrain.mjs` | The estimated relief (Copernicus GLO-30, smoothed, plus landforms) → `terrain/hillshade.png` and `terrain/terrain.json` |
-| `tools/sync.mjs` | Copies a newer template's code into a battle repository |
+| `tools/sync.mjs` | Copies the template's code into one battle repository, or `--all` of them (then tests and builds each); `--check` fails when a battle differs from the template, and `--check --staged` (what a battle commit holds) runs before every battle commit (`.githooks/pre-commit`) |
+| `tools/probe.mjs` | Drives the built site in a headless browser with real input: screenshots at deep links (`--phone`, `--dark`, `--at lon,lat,km`), or a library for scripted checks with `?debug`'s `window.battleDebug` (camera, frame times) |
+| `research/` | In a battle repository: what was measured or fetched to draw it (way IDs, the points a period map was fitted on, scripts), so a later check starts from it |
 | `.github/workflows/pages.yml` | Tests, builds and deploys to GitHub Pages on every push to `main` |
 
 ## battle.yaml

@@ -3,8 +3,9 @@
 // rather than snapping. Addresses: #/t/HH:MM opens at a time, #/follow/<id>
 // follows someone; both may be given (#/t/12:30/follow/pappenheim).
 // ?embed=1 drops the header (World at War shows the site in an overlay);
-// ?theme=light|dark sets the theme.
-import { clock, parseClock } from './battle-time.js';
+// ?theme=light|dark sets the theme; ?debug exposes window.battleDebug for
+// tools/probe.mjs (aim the camera at a place, time the frames).
+import { clock, parseClock, projection } from './battle-time.js';
 import { WAW } from './lists.js';
 import { Camera, TerrainLayer, drawPlaceMark, drawTerrainLabels, mapColors, scaleBar } from './map.js';
 import { drawUnitLabels, drawUnits, placeUnits, unitAt } from './units.js';
@@ -65,7 +66,25 @@ if (battle.terrain.hillshade) {
   hillshade.src = battle.terrain.hillshade.image;
 }
 
+// For tools/probe.mjs: go(lon, lat, km) frames a place km wide, and
+// frames() reports the draws since the last call (count, mean and worst ms).
+const debug = new URLSearchParams(location.search).has('debug') ? { n: 0, total: 0, worst: 0 } : null;
+if (debug) {
+  const proj = projection(battle.view.center);
+  window.battleDebug = {
+    cam,
+    go(lon, lat, km) { cam.go(cam.framing(proj.toXY([lon, lat]), [km * 1000, km * 700]), true); },
+    frames() { const r = { n: debug.n, mean: debug.n ? +(debug.total / debug.n).toFixed(2) : 0, worst: +debug.worst.toFixed(2) }; Object.assign(debug, { n: 0, total: 0, worst: 0 }); return r; },
+  };
+}
+
 function draw() {
+  const t0 = debug && performance.now();
+  drawFrame();
+  if (debug) { ctx.getImageData(0, 0, 1, 1); const ms = performance.now() - t0; debug.n++; debug.total += ms; debug.worst = Math.max(debug.worst, ms); }
+}
+
+function drawFrame() {
   cam.keepLocked();   // the person followed stays at the centre
   ctx.clearRect(0, 0, cam.w, cam.h);
   terrain.draw(ctx, cam, battle.terrain, m, col, hillshade, mapEl, colVersion);

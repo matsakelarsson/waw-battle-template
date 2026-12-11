@@ -64,7 +64,33 @@ for whoever makes the next one.
 
 ## Keeping battles up to date with the template
 
-From a clone of the template: `node tools/sync.mjs ../waw-battle-<id>`. It
-copies the site, tools, tests and workflow, and leaves the battle's
-`battle.yaml`, `terrain/` and `README.md` alone. Look at the diff there,
-build, test and push.
+From a clone of the template: `node tools/sync.mjs --all` copies the site,
+tools, tests, hooks and workflow into every `../waw-battle-*` clone, then
+tests and builds each; `node tools/sync.mjs ../waw-battle-<id>` does one. It
+leaves each battle's `battle.yaml`, `terrain/`, `research/` and `README.md`
+alone. Look at each diff, then commit and push each.
+
+Syncing points the battle's git at `.githooks/`, whose pre-commit runs
+`node tools/sync.mjs --check --staged`: a battle commit fails unless what
+it stages of the synced files matches the template's working tree. It can
+then leave out neither a template change not yet synced nor a synced file
+not yet added. A template
+change that touches the build output (`terrain.json`'s format, say) may also
+need `node tools/terrain.mjs` in each battle; the README says when.
+
+## Checking a battle in a browser
+
+`node tools/probe.mjs` serves `dist/`, opens a headless browser, and closes
+both whatever happens. Screenshots at deep links:
+`node tools/probe.mjs --phone --dark --at 33.59,44.54,1.6 '#/t/10:00' out.png`.
+For dragging the dial, following someone, or timing frames, import
+`withSite` from it (the file's header has an example); its pages open with
+`?debug`, which gives `window.battleDebug.go(lon, lat, km)` and
+`battleDebug.frames()`.
+
+## Research
+
+Keep what was measured or fetched to draw a battle in its `research/`
+folder: the OpenStreetMap way IDs a road follows, the points a period map was
+fitted on and how far off it was, the scripts that did it. Downloads stay
+out of git (a script fetches them again); notes and scripts go in.
