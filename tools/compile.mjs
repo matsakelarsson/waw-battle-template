@@ -225,6 +225,7 @@ export function compileBattle(b, { terrain = null } = {}) {
     if (!type) err(`${where}: type must be one of ${Object.keys(UNIT_TYPES).join(', ')}`);
     if (u.echelon && !(u.echelon in ECHELONS)) err(`${where}: echelon must be one of ${Object.keys(ECHELONS).join(', ')}`);
     if (u.commander && !personIds.has(u.commander)) err(`${where}: commander ${u.commander} is not one of the people`);
+    if (u.named != null && u.named !== false) err(`${where}: named can only be false (drawn without its name)`);
     if (!Array.isArray(u.track) || !u.track.length) { err(`${where}: needs a track`); return null; }
     let last = -Infinity;
     const track = u.track.map((p, k) => {
@@ -244,7 +245,7 @@ export function compileBattle(b, { terrain = null } = {}) {
     });
     // A state carries on until a point changes it.
     for (let k = 1; k < track.length; k++) if (!u.track[k].state) track[k].state = track[k - 1].state === 'moving' ? 'formed' : track[k - 1].state;
-    return { id: u.id, side: u.side, name: u.name || u.id, short: u.short || '', type: u.type, echelon: u.echelon || '', strength: u.strength ?? null, commander: u.commander || null, track };
+    return { id: u.id, side: u.side, name: u.name || u.id, short: u.short || '', type: u.type, echelon: u.echelon || '', strength: u.strength ?? null, commander: u.commander || null, ...(u.named === false && { named: false }), track };
   }).filter(Boolean);
 
   const people = (b.people || []).map((p, i) => {

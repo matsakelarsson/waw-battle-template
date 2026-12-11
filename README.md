@@ -85,8 +85,10 @@ are Julian, as historians give them, later ones Gregorian.
   run `tools/terrain.mjs` again for a battle made before this. Draw a road
   with enough points to follow its bends: a few straight segments read as a
   modern ruler line. `aliases` lists other names the moments use for a
-  feature (`["No. 4"]` for "Redoubt No. 4"; "the castle"): see `moments`.
-- `units`: `id`, `side`, `name`, `short` (a label for when zoomed out),
+  feature (`["No. 4"]` for "Redoubt No. 4"; "the castle"): see `moments`;
+  `named: false` draws it without its name (tap it for the name).
+- `units`: `id`, `side`, `name`, `short` (a label for when zoomed out;
+  `named: false` for none at all, as for many marks of one fleet),
   `type` and `echelon` (`site/lists.js`), `strength`, `commander` (a person's
   id), and a `track` of timed points: `{ t, at, facing, frontage_m, depth_m,
   state, strength, note }`. `facing` is degrees clockwise from north; without

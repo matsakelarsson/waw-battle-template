@@ -211,3 +211,15 @@ test('a road is marked where it climbs, pointing uphill, by how steep it is', ()
   }
   assert.ok(marks.every((m, i) => !i || m[0] - marks[i - 1][0] >= 140), 'spaced out');
 });
+
+test('a unit named: false has no name beside it, at any zoom', async () => {
+  const { drawUnitLabels } = await import('../site/units.js');
+  const written = [];
+  const ctx = { measureText: (t) => ({ width: t.length * 6 }), strokeText() {}, fillText: (t) => written.push(t) };
+  const unit = (id, named) => ({ u: { id, name: `${id} name`, short: id, named }, s: { state: 'formed' }, x: id === 'a' ? 100 : 300, y: 100, w: 10, d: 10 });
+  for (const scale of [0.1, 0.5, 2]) drawUnitLabels(ctx, [unit('a'), unit('b', false)], { scale, w: 1000 }, { body: 'x', halo: '#fff', ink: '#000' });
+  assert.deepEqual(written, ['a', 'a', 'a name']);
+  const src = YAML.parse(await readFile(new URL('../battle.yaml', import.meta.url), 'utf8'));
+  const { battle } = await compileBattle(src);
+  assert.deepEqual(battle.units.map((u) => u.named !== false), src.units.map((u) => u.named !== false), 'named unless named: false');
+});

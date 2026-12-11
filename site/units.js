@@ -75,7 +75,7 @@ function resample(pts, step) {
 
 /**
  * Names beside the units, where there is room: short names, full names once
- * zoomed in. `taken` collects the boxes used (so later labels keep clear).
+ * zoomed in; none for a unit `named: false`. `taken` collects the boxes used (so later labels keep clear).
  */
 export function drawUnitLabels(ctx, placed, cam, col, taken = []) {
   for (const p of placed) { const r = Math.max(p.w, p.d) / 2; taken.push([p.x - r, p.y - r, p.x + r, p.y + r]); }
@@ -83,7 +83,7 @@ export function drawUnitLabels(ctx, placed, cam, col, taken = []) {
   ctx.font = `500 11px ${col.body}`;
   const blocks = taken.length;
   for (const p of placed) {
-    if (p.s.state === 'destroyed') continue;
+    if (p.s.state === 'destroyed' || p.u.named === false) continue;
     const text = cam.scale > (cam.w < 600 ? 1 : 0.6) || !p.u.short ? (cam.scale > 0.2 ? p.u.name : '') : p.u.short;
     if (!text) continue;
     const r = Math.max(p.w, p.d) / 2 + 4, tw = ctx.measureText(text).width;
