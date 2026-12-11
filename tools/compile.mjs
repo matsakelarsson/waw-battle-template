@@ -179,6 +179,7 @@ export function compileBattle(b, { terrain = null } = {}) {
   keys(T, 'terrain', 'terrain', { dem: 'terrain.dem is now terrain.relief: README, "Terrain"' });
   if (T.relief) {
     keys(T.relief, 'relief', 'terrain.relief');
+    if (T.relief.elevation) keys(T.relief.elevation, 'elevation', 'terrain.relief.elevation');
     (T.relief.exclude || []).forEach((x, i) => keys(x, 'exclude', `terrain.relief.exclude[${i}] (${x.name})`));
     (T.relief.landforms || []).forEach((l, i) => keys(l, 'landform', `terrain.relief.landforms[${i}] (${l.name || l.kind})`));
   }

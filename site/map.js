@@ -243,11 +243,11 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
   const areas = (kind, fill, stroke, lw = 1) => {
     for (const f of terrain.features) {
       if (f.kind !== kind || !f.polygons || !visible(f)) continue;
-      for (const ring of f.polygons) {
-        path(ring, true);
-        if (fill) { ctx.fillStyle = fill; ctx.fill(); }
-        if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
-      }
+      // All the rings as one shape, filled even-odd: a ring inside another is a hole (an island in a river).
+      ctx.beginPath();
+      for (const ring of f.polygons) { ring.forEach((p, i) => { const [x, y] = T(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); }
+      if (fill) { ctx.fillStyle = fill; ctx.fill('evenodd'); }
+      if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
     }
   };
   areas('fields', col.fields, null);

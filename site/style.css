@@ -16,6 +16,7 @@
   --ground-vineyard: #ddd0b2; --ground-vineyard-mark: #85643f;
   --ground-pond: #c9dbe5; --ground-pond-mark: #5f8db1;
   --ground-sand: #ece3c8; --ground-sand-mark: #b9a272;
+  --ground-camp: #e6dcc6; --ground-camp-mark: #8a6f4c;
   --roof: #b98068; --roof-edge: #7d4e3b; --yard: #e3dcc6; --stone: #d9d3c7; --square: #efe7d6;
   --woods: #cfdcc4; --woods-edge: #7f9a6c; --fields: #ebe8d8; --village: #d9cdb9; --building: #8b7457;
   --road: #fbf8f0; --road-edge: #9b8f7a; --contour: rgba(122, 96, 60, 0.42);
@@ -34,6 +35,7 @@
   --ground-vineyard: #4a4134; --ground-vineyard-mark: #74593e;
   --ground-pond: #24394a; --ground-pond-mark: #6f9dc0;
   --ground-sand: #4d473a; --ground-sand-mark: #72684f;
+  --ground-camp: #4b4437; --ground-camp-mark: #85704f;
   --roof: #8a5d4b; --roof-edge: #c0917a; --yard: #4c463b; --stone: #8d877c; --square: #5d574c;
   --woods: #26342a; --woods-edge: #5d7f5f; --fields: #2b2f2c; --village: #3a352e; --building: #a48d6c;
   --road: #4a4740; --road-edge: #6d6658; --contour: rgba(214, 186, 140, 0.30);

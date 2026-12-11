@@ -53,6 +53,12 @@ function tile(kind, fill, mark) {
   } else if (kind === 'sand') {
     g.globalAlpha = 0.5;
     for (let k = 0; k < 70; k++) g.fillRect(rnd() * SIZE, rnd() * SIZE, 1, 1);
+  } else if (kind === 'camp') {
+    // Tents in rows, each a small ridge tent seen from above: a peak line with its two slopes.
+    g.globalAlpha = 0.6;
+    for (let y = 6; y < SIZE; y += 12) for (let x = (y % 24 === 6 ? 4 : 10); x < SIZE; x += 12) {
+      g.beginPath(); g.moveTo(x, y + 3); g.lineTo(x + 3, y - 2); g.lineTo(x + 6, y + 3); g.closePath(); g.globalAlpha = 0.25; g.fill(); g.globalAlpha = 0.6; g.stroke();
+    }
   } else if (kind === 'vineyard') {
     g.globalAlpha = 0.6;
     for (let x = 3; x < SIZE; x += 6) for (let y = 3; y < SIZE; y += 6) { g.beginPath(); g.arc(x, y, 0.9, 0, Math.PI * 2); g.fill(); }
@@ -132,7 +138,8 @@ const insideRing = ([x, y], ring) => {
   }
   return c;
 };
-export const insidePolygons = (pt, polygons) => polygons.some((ring) => insideRing(pt, ring));
+/** Inside the rings taken even-odd, as they are filled: a ring inside another is a hole. */
+export const insidePolygons = (pt, polygons) => polygons.reduce((n, ring) => n + (insideRing(pt, ring) ? 1 : 0), 0) % 2 === 1;
 
 /** What the ground is at a point (metres): the topmost area there, else the default. */
 export function groundAt(ground, pt) {

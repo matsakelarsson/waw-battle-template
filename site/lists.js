@@ -73,6 +73,7 @@ export const GROUND_KINDS = {
   vineyard: { name: 'Vineyard', text: 'Vines on stakes: an obstacle to formed troops.' },
   pond: { name: 'Pond', text: 'Standing water: impassable.' },
   sand: { name: 'Sand', text: 'Beach and dunes: loose, tiring going; ships could be drawn up on it.' },
+  camp: { name: 'Camp', text: 'Tents in rows, with their ropes, horse lines and baggage: no room for formed troops.' },
 };
 
 /** Elevation landforms added to the smoothed base (tools/terrain.mjs). */
@@ -90,7 +91,8 @@ export const KEYS = {
   view: ['center', 'size_km'],
   side: ['id', 'name', 'ink', 'polities'],
   terrain: ['relief', 'ground', 'features'],
-  relief: ['base_smoothing_m', 'exaggeration', 'contour_interval_m', 'exclude', 'landforms'],
+  relief: ['base_smoothing_m', 'exaggeration', 'contour_interval_m', 'elevation', 'exclude', 'landforms'],
+  elevation: ['grid', 'source'],
   exclude: ['name', 'polygon', 'line', 'width_m', 'source', 'why'],
   landform: ['kind', 'name', 'at', 'line', 'height_m', 'depth_m', 'width_m', 'radius_m', 'source', 'estimate', 'why'],
   ground: ['default', 'areas'],

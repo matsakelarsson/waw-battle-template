@@ -168,6 +168,9 @@ relief:
   base_smoothing_m: 350   # keep only the broad lie of the land from today's elevation
   exaggeration: 4         # so that the low rises of a plain read (default 4)
   contour_interval_m: 10  # optional; by default a round interval giving about a dozen levels
+  elevation:              # optional: a better local model where it reaches, GLO-30 elsewhere
+    grid: research/downloads/dtm-5m   # <grid>.json { w, s, e, n, nx, ny } and <grid>.bin (float32, north row first)
+    source: "BEV ALS terrain model, CC BY 4.0"
   exclude:                # modern works, filled in from the ground round them
     - { name: Railway embankment, polygon: [...], source: ..., why: ... }
   landforms:              # from the sources, in metres above (or below) the smoothed base
@@ -182,7 +185,12 @@ sources tell (a windmill hill, a stream's valley, a causeway) is added; where
 they are silent, make a reasoned estimate, mark it `estimate: true` and say
 `why`. The method is shown in the site's key.
 
-Elevation: Copernicus GLO-30 digital surface model, © DLR e.V. 2010–2014 and
+A surface model reads woods and houses as ground (GLO-30 stands 15–20 m high on a
+wooded ridge); where a bare-earth model is open, such as a national lidar
+terrain model, extract it to a lon/lat grid in the battle's `research/` and
+name it in `elevation`. Its file stays out of git; `terrain/` is committed.
+
+Elevation by default: Copernicus GLO-30 digital surface model, © DLR e.V. 2010–2014 and
 © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the
 European Union and ESA; all rights reserved.
 

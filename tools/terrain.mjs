@@ -13,7 +13,9 @@
 // (terrain.relief.landforms: hills, ridges, valleys, banks), each with its
 // source, or marked as an estimate and why. README.md, "Terrain".
 //
-// Elevation: Copernicus GLO-30 (30 m), from the open bucket on AWS
+// Elevation: terrain.relief.elevation's grid where it reaches (a better local
+// model, such as a national lidar terrain model: README, "Terrain"), and
+// Copernicus GLO-30 (30 m) elsewhere, from the open bucket on AWS
 // (https://registry.opendata.aws/copernicus-dem/), © DLR e.V. 2010-2014 and
 // © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the
 // European Union and ESA; all rights reserved. Downloads are cached in
@@ -23,7 +25,7 @@
 // A flat plain gets its relief exaggerated so that low rises still show; the
 // factor is in terrain.json.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { existsSync, createWriteStream } from 'node:fs';
+import { existsSync, createWriteStream, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { deflateSync } from 'node:zlib';
@@ -83,7 +85,26 @@ for (const t of tiles) {
   [t.data] = await t.image.readRasters({ window: [t.x0, t.y0, t.x1, t.y1] });
   t.ww = t.x1 - t.x0; t.px = px; t.py = py;
 }
+// terrain.relief.elevation.grid: <path>.json ({ w, s, e, n, nx, ny }, a lon/lat
+// grid whose first row is the north edge) beside <path>.bin (nx × ny
+// little-endian 32-bit floats, metres; cell centres at the middle of each cell).
+const E = R.elevation;
+if (E && !(E.grid && E.source)) { console.error('terrain.relief.elevation needs grid and source: README.md, "Terrain"'); process.exit(1); }
+const local = E ? (() => {
+  const meta = JSON.parse(readFileSync(join(ROOT, `${E.grid}.json`), 'utf8')), buf = readFileSync(join(ROOT, `${E.grid}.bin`));
+  if (buf.length !== meta.nx * meta.ny * 4) throw new Error(`${E.grid}.bin: expected ${meta.nx}×${meta.ny} floats`);
+  return { ...meta, data: new Float32Array(buf.buffer, buf.byteOffset, buf.length / 4) };
+})() : null;
+let fromGrid = 0, fromTiles = 0;
+function gridHeight(lon, lat) {
+  const g = local, x = ((lon - g.w) / (g.e - g.w)) * g.nx - 0.5, y = ((g.n - lat) / (g.n - g.s)) * g.ny - 0.5;
+  if (x < 0 || y < 0 || x > g.nx - 1 || y > g.ny - 1) return NaN;
+  const i = Math.min(g.nx - 2, Math.floor(x)), j = Math.min(g.ny - 2, Math.floor(y)), u = x - i, v = y - j, at = (a, b) => g.data[b * g.nx + a];
+  return at(i, j) * (1 - u) * (1 - v) + at(i + 1, j) * u * (1 - v) + at(i, j + 1) * (1 - u) * v + at(i + 1, j + 1) * u * v;
+}
 function height(lon, lat) {
+  if (local) { const v = gridHeight(lon, lat); if (Number.isFinite(v)) { fromGrid++; return v; } }
+  fromTiles++;
   const t = tiles.find((q) => q.data && lon >= q.w && lon < q.e && lat > q.s && lat <= q.n);
   if (!t) return NaN;
   const x = t.px(lon) - t.x0 - 0.5, y = t.py(lat) - t.y0 - 0.5;
@@ -267,6 +288,6 @@ for (let J = 0; J < gh; J++) for (let I = 0; I < gw; I++) {
 }
 const elevation = { width: gw, height: gh, cell: F, data: Buffer.from(cells.buffer).toString('base64') };
 const meta = { method, bbox, width: W, height: H, resolution_m: RES, min: Math.round(min * 10) / 10, max: Math.round(max * 10) / 10, exaggeration, interval, contours: contourLines, elevation,
-  source: 'Copernicus GLO-30 DEM (© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA)' };
+  source: [E && fromGrid ? E.source : null, fromTiles ? 'Copernicus GLO-30 DEM (© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA)' : null].filter(Boolean).join('; ') };
 await writeFile(join(ROOT, 'terrain/terrain.json'), JSON.stringify(meta));
 console.log(`terrain/: ${W}×${H} px at ${RES} m, ground ${meta.min}–${meta.max} m, relief ×${exaggeration}, contours every ${interval} m (${contourLines.length} levels), hillshade ${(image.length / 1024).toFixed(0)} KB`);
