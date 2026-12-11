@@ -68,32 +68,75 @@ test('a bad battle gives errors that say where', () => {
   }
 });
 
-test('the weather compiles: light, haze, fires; bad values are errors', async () => {
+test('the weather compiles: haze, sun, fires; bad values are errors', async () => {
   const base = {
     id: 'x', name: 'X', start: '1700-01-01T09:00', end: '1700-01-01T12:00', view: { center: [0, 0], size_km: [2, 2] },
     sides: [{ id: 'a', name: 'A', ink: 'blue' }, { id: 'b', name: 'B', ink: 'red' }],
     moments: [{ t: '1700-01-01T09:00', title: 'T', body: ['x'] }], sources: [{ title: 's' }],
     weather: {
-      light: { first: '1700-01-01T08:00', last: '1700-01-01T16:00' },
       haze: [{ t: '1700-01-01T11:00', amount: 0.2 }, { t: '1700-01-01T09:00', amount: 0.6 }],
       fires: [{ name: 'Mill', at: [0.001, 0], radius_m: 50, from: '1700-01-01T10:00' }],
     },
   };
   const { battle, errors } = compileBattle(base);
   assert.deepEqual(errors, []);
-  assert.deepEqual(battle.weather.light, { first: 480, last: 960 });
   assert.deepEqual(battle.weather.haze.map((h) => h.m), [540, 660]);
   assert.equal(battle.weather.fires[0].from, 600);
-  const { lightAt, airWords } = await import('../site/sky.js');
-  {
-    assert.equal(lightAt(battle.weather.light, 720), null);
-    assert.ok(lightAt(battle.weather.light, 1000).a > 0.4);
-    assert.equal(airWords(battle.weather, 540), 'thick haze');
-  }
+  const { airWords } = await import('../site/sky.js');
+  assert.equal(airWords(battle, 540), 'thick haze');   // 09:00 at the equator: the sun stands 40° up
   const bad = structuredClone(base);
-  bad.weather.haze[0].amount = 3; bad.weather.rain = true;
+  bad.weather.haze[0].amount = 3; bad.weather.rain = true; bad.weather.light = {}; bad.utc_offset = '1h';
+  bad.weather.sun = [{ t: '1700-01-01T09:00', amount: -1 }];
   const e = compileBattle(bad).errors;
-  assert.ok(e.some((x) => x.includes('amount from 0')) && e.some((x) => x.includes('unknown key rain')), JSON.stringify(e));
+  assert.ok(e.some((x) => x.includes('haze[0]: amount from 0')) && e.some((x) => x.includes('unknown key rain')) && e.some((x) => x.includes('hidden by cloud'))
+    && e.some((x) => x.includes('light now follows the sun')) && e.some((x) => x.includes('utc_offset: "1h"')), JSON.stringify(e));
+  assert.equal(compileBattle({ ...base, utc_offset: '-02:30' }).battle.utc_offset, -2.5);
+});
+
+test('the sun rises and sets where and when it did', async () => {
+  const { sunAt, sunGlow } = await import('../site/sky.js');
+  // Waterloo, 18 June 1815, local mean time: sunrise 3:46 in the north-east, sunset 20:16 in the north-west.
+  const at = [4.4325, 50.6815], rise = sunAt('1815-06-18', at, 3 * 60 + 46), set = sunAt('1815-06-18', at, 20 * 60 + 16);
+  assert.ok(Math.abs(rise.alt + 0.83) < 0.3 && Math.abs(rise.az - 50) < 2, JSON.stringify(rise));
+  assert.ok(Math.abs(set.alt + 0.83) < 0.3 && Math.abs(set.az - 310) < 2, JSON.stringify(set));
+  assert.ok(sunAt('1815-06-18', at, 12 * 60).alt > 60);
+  const battle = { day: '1815-06-18', view: { center: at }, weather: {} };
+  assert.ok(sunGlow(battle, 20 * 60 + 10).amount > 0.5 && !sunGlow(battle, 20 * 60 + 10).rising);
+  assert.equal(sunGlow(battle, 12 * 60).amount, 0);
+  battle.weather.sun = [{ m: 0, amount: 0 }];
+  assert.equal(sunGlow(battle, 20 * 60 + 10).amount, 0);
+  // Lützen, 16 November 1632, by a clock an hour ahead of Greenwich: sunrise about 7:32, not 7:21.
+  const lu = [12.15, 51.25], up = (m, utc) => Math.abs(sunAt('1632-11-16', lu, m, utc).alt + 0.83) < 0.3;
+  assert.ok(up(7 * 60 + 21) && up(7 * 60 + 32, 1) && !up(7 * 60 + 21, 1));
+});
+
+test('the light follows the sun: night, a long dawn, full day only once the sun is well up', async () => {
+  const { lightAt, sunAt } = await import('../site/sky.js');
+  const battle = { day: '1815-06-18', view: { center: [4.4325, 50.6815] }, utc_offset: null, weather: {} };
+  const a = (hh, mm = 0) => lightAt(battle, hh * 60 + mm)?.a ?? 0;
+  assert.ok(a(1) > 0.5);                            // night, the sun 15° below
+  assert.ok(a(3, 50) > 0.4 && a(4, 30) > 0.3);      // sunrise at 3:46, and still a dawn light 45 minutes on
+  assert.ok(a(5) > 0 && a(5) < a(4, 30));           // fading as the sun climbs
+  assert.equal(a(6), 0); assert.equal(a(12), 0);    // full day once it stands 15° up
+  assert.ok(a(19, 30) > 0 && a(20, 30) > 0.4 && a(22, 30) > 0.5);   // evening, dusk, night
+  assert.equal(lightAt({ ...battle, weather: null }, 60), null);
+  // Dawn lasts as long as the sun takes to climb: sunrise to full day at Waterloo's latitude
+  // is longer in June than in March, longer still in December, and quickest at the equator.
+  const dawn = (day, center) => {   // minutes from sunrise until the light is full day
+    const b = { ...battle, day, view: { center } };
+    let m = 0; while (m < 720 && sunAt(day, center, m).alt < -0.83) m++;
+    const rise = m; while (m < 720 && lightAt(b, m)) m++;
+    assert.ok(rise < m && m < 720, `${day} ${center}: no sunrise and full day before noon`);
+    return m - rise;
+  };
+  const w = [4.4325, 50.6815], march = dawn('1815-03-20', w), june = dawn('1815-06-18', w), dec = dawn('1815-12-21', w);
+  assert.ok(dawn('1815-03-20', [0, 0]) < march && march < june && june < dec, JSON.stringify({ march, june, dec }));
+  // Narva at midwinter: the sun never stands 15° up, and the light turns from morning to evening without a step.
+  const narva = { ...battle, day: '1700-12-21', view: { center: [28.2, 59.4] } };
+  for (let m = 9 * 60; m < 15 * 60; m++) {
+    const x = lightAt(narva, m), y = lightAt(narva, m + 1);
+    assert.ok(x && Math.abs(x.a - y.a) < 0.01 && x.c.split(',').every((v, i) => Math.abs(parseInt(v.replace(/\D/g, '')) - parseInt(y.c.split(',')[i].replace(/\D/g, ''))) <= 2), `${m}: ${x?.c} ${y?.c}`);
+  }
 });
 
 test('someone riding with a unit stays with it, then rides to their next place in time', async () => {

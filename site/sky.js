@@ -1,9 +1,10 @@
-// The air over the battle: the light of the day, haze, the smoke of the guns
-// and of anything burning. All of it follows from the minute shown, so the
-// dial can be turned either way and the smoke is always the same at the same
-// minute. Gun smoke rises wherever a unit that fires is engaged; the weather
-// (battle.yaml "weather") gives first and last light, haze over the day, the
-// wind if it is known, and fires.
+// The air over the battle: the light of the day, the low sun at rising and
+// setting, haze, the smoke of the guns and of anything burning. All of it
+// follows from the minute shown, so the dial can be turned either way and the
+// smoke is always the same at the same minute. Gun smoke rises wherever a unit
+// that fires is engaged; the light follows the height of the sun, worked out
+// from the date and place; the weather (battle.yaml "weather") gives haze over
+// the day, how much cloud let the sun through, the wind if it is known, and fires.
 import { trackAt } from './battle-time.js';
 
 const FIRING = { infantry: 1, musketeers: 1, pike: 0.4, dragoons: 0.7, cavalry: 0.25, artillery: 2.4, ship: 2, armour: 1 };
@@ -155,7 +156,7 @@ function paintSmoke(ctx, cam, battle, m, col, LOW) {
 
 /** The flames of the fires, flickering with the minute: drawn after the light, so they glow at dusk. */
 export function drawFlames(ctx, cam, battle, m) {
-  const glow = puff('rgba(255,150,60,0.9)'), dim = lightAt(battle.weather?.light, m)?.a || 0;
+  const glow = puff('rgba(255,150,60,0.9)'), dim = lightAt(battle, m)?.a || 0;
   ctx.save();
   if (dim > 0.3) ctx.globalCompositeOperation = 'lighter';
   for (const [n, f] of (battle.weather?.fires || []).entries()) {
@@ -173,7 +174,7 @@ export function drawFlames(ctx, cam, battle, m) {
   ctx.restore();
 }
 
-/** Haze, and the light of the hour, over everything drawn so far. */
+/** Haze, the light of the hour and the low sun, over everything drawn so far. */
 export function drawAir(ctx, cam, battle, m, col) {
   const weather = battle.weather;
   if (!weather) return;
@@ -185,7 +186,7 @@ export function drawAir(ctx, cam, battle, m, col) {
     ctx.fillRect(0, 0, cam.w, cam.h);
     ctx.restore();
   }
-  const tint = lightAt(weather.light, m);
+  const tint = lightAt(battle, m);
   if (tint) {
     ctx.save();
     ctx.globalCompositeOperation = 'multiply';
@@ -194,41 +195,121 @@ export function drawAir(ctx, cam, battle, m, col) {
     ctx.fillRect(0, 0, cam.w, cam.h);
     ctx.restore();
   }
+  drawSunGlow(ctx, cam, battle, m, col);   // last, so the dusk tint does not swallow it
 }
 
-/** The tint of the light at minute m: night, lifting through the 45 minutes before
- * first light into a warm dawn that fades over the next 45; warm towards the
- * last light, then through dusk back to night. Every change is a blend, never a step. */
+/** The tint of the light at minute m, from the height of the sun: night, lifting
+ * through twilight into a warm dawn that holds while the sun is low and fades
+ * as it climbs, full daylight only once it stands 15° up; at the end of the day
+ * the same back through a warm evening and dusk to night. So dawn and dusk take
+ * as long as the sun takes to climb or sink: quickest near the equator, longer
+ * the farther from it, with the longest twilight around midsummer and the
+ * longest climb to full day in winter. Where the sun stays low all day the
+ * morning light turns into the evening's as it crosses the meridian. Every change is a
+ * blend, never a step. Null in full daylight, and without weather. */
 const NIGHT = { c: [0x5b, 0x65, 0x85], a: 0.55 }, DAWN = { c: [0xf2, 0xc7, 0x9a], a: 0.45 };
 const EVENING = { c: [0xe9, 0xb4, 0x8c], a: 0.4 }, DUSK = { c: [0xc7, 0x9a, 0x88], a: 0.5 };
 const DAY = (t) => ({ c: t.c, a: 0 });
+const FULL_DAY = 15, LOW = 3, TWILIGHT = -4, DARK = -12;   // heights of the sun, in degrees
 function blend(x, y, f) {
   f = Math.max(0, Math.min(1, f)); f = f * f * (3 - 2 * f); // eased, so neither end has a corner
-  const c = x.c.map((v, i) => Math.round(v + (y.c[i] - v) * f));
-  return { c: `rgb(${c.join(',')})`, a: x.a + (y.a - x.a) * f };
+  return { c: x.c.map((v, i) => v + (y.c[i] - v) * f), a: x.a + (y.a - x.a) * f };
 }
-export function lightAt(light, m) {
-  if (!light) return null;
-  const { first, last } = light;
-  if (m < first) return blend(NIGHT, DAWN, (m - (first - 45)) / 45);
-  if (m < first + 45) return blend(DAWN, DAY(DAWN), (m - first) / 45);
-  if (m < last - 50) return null;
-  if (m < last) return blend(DAY(EVENING), EVENING, (m - (last - 50)) / 50);
-  if (m < last + 20) return blend(EVENING, DUSK, (m - last) / 20);
-  return blend(DUSK, NIGHT, (m - last - 20) / 25);
+export function lightAt(battle, m) {
+  if (!battle.weather) return null;
+  const { alt: h, az } = sunOf(battle, m);
+  if (h >= FULL_DAY) return null;
+  const morning = h < TWILIGHT ? blend(NIGHT, DAWN, (h - DARK) / (TWILIGHT - DARK)) : blend(DAWN, DAY(DAWN), (h - LOW) / (FULL_DAY - LOW));
+  const evening = h >= LOW ? blend(DAY(EVENING), EVENING, (FULL_DAY - h) / (FULL_DAY - LOW))
+    : h >= TWILIGHT ? blend(EVENING, DUSK, (LOW - h) / (LOW - TWILIGHT)) : blend(DUSK, NIGHT, (TWILIGHT - h) / (TWILIGHT - DARK));
+  const east = Math.sin((az * Math.PI) / 180);   // 1 with the sun in the east, -1 in the west
+  const t = blend(evening, morning, (east + 0.3) / 0.6);
+  return { c: `rgb(${t.c.map(Math.round).join(',')})`, a: t.a };
+}
+
+/**
+ * Where the sun stood at minute m of the battle's first day (minutes after
+ * midnight by a clock utc hours ahead of Greenwich; local mean time when not
+ * given) seen from [lon, lat]: { alt, az } in degrees, azimuth clockwise from
+ * north. The usual low-precision formulae (Meeus, as in NOAA's calculator):
+ * good to a few minutes of time.
+ */
+export function sunAt(day, [lon, lat], m, utc = lon / 15) {
+  const [Y, M, D] = day.split('-').map(Number), r = Math.PI / 180;
+  const a = Math.floor((14 - M) / 12), y = Y + 4800 - a, mo = M + 12 * a - 3;   // Gregorian day number
+  const jd = D + Math.floor((153 * mo + 2) / 5) + 365 * y + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400) - 32045 - 0.5 + (m / 60 - utc) / 24;
+  const T = (jd - 2451545) / 36525, om = (125.04 - 1934.136 * T) * r;
+  const L0 = 280.46646 + T * (36000.76983 + T * 0.0003032), Ma = (357.52911 + T * (35999.05029 - 0.0001537 * T)) * r;
+  const C = Math.sin(Ma) * (1.914602 - T * (0.004817 + 0.000014 * T)) + Math.sin(2 * Ma) * (0.019993 - 0.000101 * T) + Math.sin(3 * Ma) * 0.000289;
+  const lam = (L0 + C - 0.00569 - 0.00478 * Math.sin(om)) * r, eps = (23.439291 - 0.0130042 * T + 0.00256 * Math.cos(om)) * r;
+  const dec = Math.asin(Math.sin(eps) * Math.sin(lam)), ra = Math.atan2(Math.cos(eps) * Math.sin(lam), Math.cos(lam));
+  const ha = (280.46061837 + 360.98564736629 * (jd - 2451545) + lon) * r - ra, phi = lat * r;
+  const alt = Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(ha));
+  const az = Math.atan2(-Math.sin(ha), Math.tan(dec) * Math.cos(phi) - Math.sin(phi) * Math.cos(ha));
+  return { alt: alt / r, az: ((az / r) % 360 + 360) % 360 };
+}
+
+/** The sun over the battle at minute m, by its clock: { alt, az, rising }. */
+function sunOf(battle, m) {
+  const at = (t) => sunAt(battle.day, battle.view.center, t, battle.utc_offset ?? undefined);
+  const s = at(m);
+  return { ...s, rising: at(m + 5).alt > s.alt };
+}
+
+/**
+ * How strongly the low sun lights the field at minute m, 0 to 1: rising from
+ * just before the sun clears the horizon, strongest as it rises (or sets), gone
+ * by the time it stands 12° up; less through haze, none where weather.sun says
+ * cloud hid it. With the sun's azimuth, for the glow's direction.
+ */
+export function sunGlow(battle, m) {
+  const w = battle.weather;
+  if (!w) return null;
+  const s = sunOf(battle, m);
+  const g = s.alt < -3 ? 0 : s.alt < 1 ? (s.alt + 3) / 4 : Math.max(0, 1 - (s.alt - 1) / 11);
+  const through = (w.sun?.length ? along(w.sun, m) : 1) * (1 - along(w.haze, m) * 0.6);
+  return { amount: g * g * (3 - 2 * g) * through, ...s };
+}
+
+// The low sun: warm light and a bright bloom from the edge of the map it
+// stands beyond, and cool shade on the far side.
+function drawSunGlow(ctx, cam, battle, m, col) {
+  const sun = sunGlow(battle, m);
+  if (!sun || sun.amount < 0.01) return;
+  const a = (sun.az * Math.PI) / 180, ux = Math.sin(a), uy = -Math.cos(a);     // screen direction towards the sun
+  const half = (Math.abs(ux) * cam.w + Math.abs(uy) * cam.h) / 2, cx = cam.w / 2, cy = cam.h / 2;
+  const ex = cx + ux * half, ey = cy + uy * half;                                // the edge of the map towards the sun
+  const k = sun.amount * (col.dark ? 0.7 : 1);
+  ctx.save();
+  // The side away from the low sun lies in cool shade…
+  const far = ctx.createLinearGradient(ex, ey, cx - ux * half, cy - uy * half);
+  far.addColorStop(0.35, 'rgba(110,120,160,0)'); far.addColorStop(1, `rgba(110,120,160,${0.3 * k})`);
+  ctx.globalCompositeOperation = 'multiply'; ctx.fillStyle = far; ctx.fillRect(0, 0, cam.w, cam.h);
+  // …and a golden wash comes from the sun's side, thinning across the field,
+  ctx.globalCompositeOperation = 'source-over';
+  const wash = ctx.createLinearGradient(ex, ey, cx - ux * half, cy - uy * half);
+  wash.addColorStop(0, `rgba(255,160,60,${0.7 * k})`); wash.addColorStop(0.45, `rgba(255,180,95,${0.22 * k})`); wash.addColorStop(0.8, 'rgba(255,190,110,0)');
+  ctx.fillStyle = wash; ctx.fillRect(0, 0, cam.w, cam.h);
+  // with the bright bloom of the sun itself where it stands at the edge.
+  if (col.dark) ctx.globalCompositeOperation = 'lighter';
+  const R = Math.max(cam.w, cam.h) * 0.55;
+  const bloom = ctx.createRadialGradient(ex, ey, 0, ex, ey, R);
+  bloom.addColorStop(0, `rgba(255,236,180,${(col.dark ? 0.8 : 1.3) * k})`); bloom.addColorStop(0.3, `rgba(255,200,120,${(col.dark ? 0.3 : 0.5) * k})`); bloom.addColorStop(1, 'rgba(255,170,90,0)');
+  ctx.fillStyle = bloom; ctx.fillRect(0, 0, cam.w, cam.h);
+  ctx.restore();
 }
 
 /** For the panel: how the air was at minute m, in a few words. */
-export function airWords(weather, m) {
+export function airWords(battle, m) {
+  const weather = battle.weather;
   if (!weather) return '';
   const words = [];
-  if (weather.light) {
-    if (m < weather.light.first) words.push('Before first light');
-    else if (m < weather.light.first + 45) words.push('First light');
-    else if (m >= weather.light.last + 30) words.push('Dark');
-    else if (m >= weather.light.last) words.push('Dusk');
-    else if (m > weather.light.last - 50) words.push('Late light');
-  }
+  const sun = sunGlow(battle, m);
+  const h = sun.alt, up = -0.83, civil = -6;   // the sun clears the horizon; the end of civil twilight
+  const light = sun.rising ? (h < civil ? 'Before first light' : h < up ? 'First light' : h < FULL_DAY ? 'Early light' : '')
+    : (h < civil ? 'Dark' : h < up ? 'Dusk' : h < FULL_DAY ? 'Late light' : '');
+  if (light) words.push(light);
+  if (sun.amount >= 0.25 && h > -1 && h < 5) words.push(sun.rising ? 'sunrise' : 'sunset');   // always after a light word
   const haze = along(weather.haze, m);
   if (haze >= 0.45) words.push('thick haze'); else if (haze >= 0.2) words.push('haze');
   return words.join(', ');

@@ -134,6 +134,13 @@ export function compileBattle(b, { terrain = null } = {}) {
     if (m < t0 || m > t1) err(`${where}: ${t} is outside the battle (${b.start} – ${b.end})`);
     return m;
   };
+  // Battle times are local mean time unless utc_offset says what clock they keep.
+  let utcOffset = null;
+  if (b.utc_offset != null) {
+    const o = /^([+-])(\d\d):(\d\d)$/.exec(b.utc_offset);
+    if (!o) err(`utc_offset: ${JSON.stringify(b.utc_offset)} is not "+HH:MM" or "-HH:MM"`);
+    else utcOffset = (o[1] === '-' ? -1 : 1) * (Number(o[2]) + Number(o[3]) / 60);
+  }
   const v = b.view || {};
   if (!isLonLat(v.center) || !Array.isArray(v.size_km) || v.size_km.length !== 2 || !v.size_km.every((n) => n > 0)) {
     err('view needs center: [lon, lat] and size_km: [width, height]');
@@ -280,17 +287,21 @@ export function compileBattle(b, { terrain = null } = {}) {
 
   if (!Array.isArray(b.sources) || !b.sources.length) warn('no sources');
 
-  // The weather: first and last light, haze over the day, the wind, fires.
+  // The weather: haze over the day, the sun through the cloud, the wind, fires. The light
+  // itself follows the sun, from the date and the place.
   let weather = null;
   if (b.weather) {
     const W = b.weather, where = 'weather';
     weather = { text: W.text || '', source: W.source || '' };
-    for (const k of Object.keys(W)) if (!['text', 'source', 'light', 'haze', 'wind', 'fires'].includes(k)) err(`${where}: unknown key ${k}`);
+    for (const k of Object.keys(W)) if (!['text', 'source', 'haze', 'sun', 'wind', 'fires'].includes(k)) err(`${where}: unknown key ${k}${k === 'light' ? ' (the light now follows the sun, from the date and the place; give utc_offset if times are not local mean time: README, "battle.yaml")' : ''}`);
     const anyTime = (t, w) => { if (!isTime(t)) { err(`${w}: time ${JSON.stringify(t)} is not "YYYY-MM-DDTHH:MM"`); return t0; } return minutes(t, day); };
-    if (W.light) weather.light = { first: anyTime(W.light.first, `${where}.light.first`), last: anyTime(W.light.last, `${where}.light.last`) };
     if (W.haze) weather.haze = W.haze.map((h, i) => {
       if (!(h.amount >= 0 && h.amount <= 1)) err(`${where}.haze[${i}]: amount from 0 (clear) to 1 (thick)`);
       return { m: anyTime(h.t, `${where}.haze[${i}]`), amount: h.amount };
+    }).sort((a, z) => a.m - z.m);
+    if (W.sun) weather.sun = W.sun.map((h, i) => {
+      if (!(h.amount >= 0 && h.amount <= 1)) err(`${where}.sun[${i}]: amount from 0 (hidden by cloud) to 1 (clear)`);
+      return { m: anyTime(h.t, `${where}.sun[${i}]`), amount: h.amount };
     }).sort((a, z) => a.m - z.m);
     if (W.wind) {
       if (W.wind.kmh != null && !(W.wind.kmh >= 0 && W.wind.from >= 0 && W.wind.from <= 360)) err(`${where}.wind: from (degrees, where it blows from) and kmh`);
@@ -329,7 +340,7 @@ export function compileBattle(b, { terrain = null } = {}) {
 
   const battle = {
     id: b.id, name: b.name, war: b.war || null, step: b.step || null,
-    day, start: t0, end: t1,
+    day, start: t0, end: t1, utc_offset: utcOffset,
     view: { center: v.center, size: v.size_km.map((k) => k * 1000) },
     sides, terrain: { hillshade, ground, features }, places, units, people, moments, weather,
     notes: b.notes || [], sources: b.sources || [],

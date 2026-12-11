@@ -75,7 +75,7 @@ export const GROUND_KINDS = {
 export const LANDFORM_KINDS = ['hill', 'ridge', 'valley', 'bank'];
 
 /** The keys a battle.yaml may have at the top. */
-export const TOP_KEYS = ['id', 'name', 'war', 'step', 'start', 'end', 'view', 'sides', 'terrain', 'units', 'people', 'moments', 'weather', 'notes', 'sources'];
+export const TOP_KEYS = ['id', 'name', 'war', 'step', 'start', 'end', 'utc_offset', 'view', 'sides', 'terrain', 'units', 'people', 'moments', 'weather', 'notes', 'sources'];
 
 /** World at War, whose shared files the site loads and to which it links back. */
 export const WAW = 'https://matsakelarsson.github.io/world-at-war/';

@@ -108,12 +108,23 @@ Words follow World at War's glossary. Times are local clock times,
   the map's centre and outlines it, and is named on the map, whatever the
   zoom, while the moment is told. Reword a name that is not the place
   ("Battery No. 3" would be Redoubt No. 3).
-- `weather` (optional): `text` and `source` for the key; `light: { first,
-  last }` (times of first and last light: the map warms at dawn, dims at dusk
-  and darkens after); `haze: [{ t, amount }]` (0 clear to 1 thick, straight
-  between the times given); `wind: { from, kmh }` (degrees it blows from;
-  leave it out if not known, and smoke spreads where it rose); `fires: [{
-  name, at, radius_m, from, until, text }]` (a glow and a plume of smoke).
+- `utc_offset` (optional): the clock the times keep, as `"+01:00"` hours
+  ahead of Greenwich. Leave it out when they are local mean time, as for most
+  battles before railway time; the sun rises and sets by it.
+- `weather` (optional): `text` and `source` for the key; `haze: [{ t, amount
+  }]` (0 clear to 1 thick, straight between the times given); `sun: [{ t,
+  amount }]` (how much of the sun got through the cloud, 0 to 1, straight
+  between the times given; without it the sky is clear); `wind: { from, kmh }`
+  (degrees it blows from; leave it out if not known, and smoke spreads where
+  it rose); `fires: [{ name, at, radius_m, from, until, text }]` (a glow and a
+  plume of smoke). With weather, the light follows the sun, worked out from
+  the date and the view's centre: night, twilight, a warm dawn that fades as
+  the sun climbs, full day once it stands 15° up, and back through evening and
+  dusk. Each takes as long as the sun takes to climb or sink, so it changes
+  with the place and the time of year: quickest near the equator and longer
+  the farther from it; twilight is longest around midsummer, the climb from
+  sunrise to full day longest in winter. The low sun lights the field from
+  where it stands, less through haze.
   Gun smoke needs no data: it rises wherever a unit that fires is `engaged`.
 - `notes`, `sources`: `[{ title, url }]`.
 

@@ -126,7 +126,7 @@ dial.setBars(battle.moments.map((mo, i) => ({ a: mo.m, b: (battle.moments[i + 1]
 function setTime(v) {
   m = Math.max(battle.start, Math.min(battle.end, v));
   $('clock').textContent = clock(m);
-  const words = airWords(battle.weather, m);
+  const words = airWords(battle, m);
   $('airWords').textContent = words; $('airWords').hidden = !words;
   const mo = momentAt(battle.moments, m);
   if (mo !== moment) {
