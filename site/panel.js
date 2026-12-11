@@ -21,12 +21,15 @@ export function renderMoment(battle, mo) {
   $('eyebrow').innerHTML = `<b>${esc(battle.name)}</b> · ${esc(dateText(battle.day))}${mo ? ` · ${esc(clock(mo.m))}` : ''}`;
   $('momentTitle').textContent = mo ? mo.title : battle.name;
   // The places named in the text are links: they put the place at the map's centre.
+  // A line may break on either side of a button, so the text touching it, such as
+  // "'s" after or "(" before, goes with it in one piece that does not break.
   const linked = (text, links = []) => {
     let out = '', at = 0;
-    for (const [a, z, i] of links) {
-      out += `${esc(text.slice(at, a))}<button type="button" class="placelink" data-place="${i}" title="Show ${esc(battle.places[i].name)} on the map">${esc(text.slice(a, z))}</button>`;
-      at = z;
-    }
+    links.forEach(([a, z, i], n) => {
+      const pre = a - /\S*$/.exec(text.slice(at, a))[0].length, post = z + /^\S*/.exec(text.slice(z, links[n + 1]?.[0] ?? text.length))[0].length;
+      out += `${esc(text.slice(at, pre))}<span class="nobreak">${esc(text.slice(pre, a))}<button type="button" class="placelink" data-place="${i}" title="Show ${esc(battle.places[i].name)} on the map">${esc(text.slice(a, z))}</button>${esc(text.slice(z, post))}</span>`;
+      at = post;
+    });
     return out + esc(text.slice(at));
   };
   $('momentBody').innerHTML = mo ? mo.body.map((p, k) => `<p>${linked(p, mo.links?.[k])}</p>`).join('') : '';
