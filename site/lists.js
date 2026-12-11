@@ -91,7 +91,7 @@ export const KEYS = {
   view: ['center', 'size_km'],
   side: ['id', 'name', 'ink', 'polities'],
   terrain: ['relief', 'ground', 'features'],
-  relief: ['base_smoothing_m', 'exaggeration', 'contour_interval_m', 'elevation', 'exclude', 'landforms'],
+  relief: ['base_smoothing_m', 'exaggeration', 'contour_interval_m', 'margin', 'elevation', 'exclude', 'landforms'],
   elevation: ['grid', 'source'],
   exclude: ['name', 'polygon', 'line', 'width_m', 'source', 'why'],
   landform: ['kind', 'name', 'at', 'line', 'height_m', 'depth_m', 'width_m', 'radius_m', 'source', 'estimate', 'why'],

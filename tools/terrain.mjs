@@ -4,6 +4,8 @@
 //
 //   node tools/terrain.mjs [--margin 0.25] [--res 15]
 //
+// The margin is terrain.relief.margin if battle.yaml gives one; --margin overrides it.
+//
 // Today's ground is not drawn: it has railway embankments, spoil heaps,
 // buildings and roads in it. What is kept of it is only the broad lie of the
 // land, which centuries hardly change: today's elevation smoothed over
@@ -37,18 +39,19 @@ import { contours as d3contours } from 'd3-contour';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name, dflt) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? Number(process.argv[i + 1]) : dflt; };
-const MARGIN = arg('margin', 0.25);   // of the view's size, on each side
 const RES = arg('res', 15);           // metres per pixel of the outputs
 
 const battle = YAML.parse(await readFile(join(ROOT, 'battle.yaml'), 'utf8'));
 const R = battle.terrain?.relief;
+const MARGIN = arg('margin', R?.margin ?? 0.25);   // of the view's size, on each side: one share, or [across, up and down]
+const [MX, MY] = Array.isArray(MARGIN) ? MARGIN : [MARGIN, MARGIN];
 if (!R || !(R.base_smoothing_m > 0)) {
   console.error('battle.yaml: terrain.relief needs base_smoothing_m (and exclude, landforms): README.md, "Terrain". Today\'s raw elevation is never drawn.');
   process.exit(1);
 }
 const [lon0, lat0] = battle.view.center, [wKm, hKm] = battle.view.size_km;
 const kx = 111320 * Math.cos((lat0 * Math.PI) / 180), ky = 110540;
-const halfW = (wKm * 1000 * (1 + 2 * MARGIN)) / 2, halfH = (hKm * 1000 * (1 + 2 * MARGIN)) / 2;
+const halfW = (wKm * 1000 * (1 + 2 * MX)) / 2, halfH = (hKm * 1000 * (1 + 2 * MY)) / 2;
 const bbox = [lon0 - halfW / kx, lat0 - halfH / ky, lon0 + halfW / kx, lat0 + halfH / ky].map((n) => Math.round(n * 1e5) / 1e5);
 const W = Math.round((2 * halfW) / RES), H = Math.round((2 * halfH) / RES);
 
@@ -179,10 +182,16 @@ function blur(src, sigma) {
   return a;
 }
 const sigma = R.base_smoothing_m / RES;
-const num = blur(z.map((v, k) => (keep[k] ? v : 0)), sigma), den = blur(keep, sigma);
-const num2 = blur(z.map((v, k) => (keep[k] ? v : 0)), sigma * 3), den2 = blur(keep, sigma * 3);
+const kept = z.map((v, k) => (keep[k] ? v : 0));
+const num = blur(kept, sigma), den = blur(keep, sigma);
 const base = new Float32Array(W * H);
-for (let k = 0; k < W * H; k++) base[k] = den[k] > 0.05 ? num[k] / den[k] : den2[k] > 0.01 ? num2[k] / den2[k] : NaN;
+for (let k = 0; k < W * H; k++) base[k] = den[k] > 0.05 ? num[k] / den[k] : NaN;
+// An excluded area wider than the blur reaches (a long island, a large quarry)
+// fills from wider and wider round it, until every pixel has ground.
+for (let f = 3; f <= 729 && base.some((v) => Number.isNaN(v)); f *= 3) {
+  const n = blur(kept, sigma * f), d = blur(keep, sigma * f);
+  for (let k = 0; k < W * H; k++) if (Number.isNaN(base[k]) && d[k] > 0.01) base[k] = n[k] / d[k];
+}
 // 3. Landforms from the sources, in metres above (or below) the base.
 const bell = (d, r) => (d >= r ? 0 : 0.5 + 0.5 * Math.cos((Math.PI * d) / r));
 const segDist = (x, y, line) => {
