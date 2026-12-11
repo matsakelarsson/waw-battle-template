@@ -3,7 +3,8 @@
 // never smaller than can be seen, with a NATO-style mark on it for its type
 // and its size above. A ship is a hull pointing along its course, with a wake;
 // aircraft are a plane. What a unit is doing shows in how it is drawn: hatched
-// while engaged, broken and fading when routed, an outline when destroyed.
+// while engaged, broken and fading when routed, an outline when destroyed,
+// and not at all once gone from the field.
 import { pathUntil, trackAt } from './battle-time.js';
 import { ECHELONS, UNIT_TYPES } from './lists.js';
 
@@ -14,7 +15,7 @@ export function placeUnits(units, m, cam) {
   const out = [];
   for (const u of units) {
     const s = trackAt(u.track, m);
-    if (!s) continue;
+    if (!s || s.state === 'gone') continue;
     const [x, y] = cam.toScreen(s.at);
     const kind = UNIT_TYPES[u.type].kind;
     const w = kind === 'land' ? Math.max(MIN_W, s.frontage * cam.scale) : Math.max(kind === 'ship' ? 6 : 14, s.frontage * cam.scale);

@@ -33,8 +33,8 @@ export const ECHELONS = {
   flight: '·', wing: '··',
 };
 
-/** What a unit may be doing; each is drawn differently. */
-export const UNIT_STATES = ['formed', 'moving', 'engaged', 'routed', 'destroyed'];
+/** What a unit may be doing; each is drawn differently, and a unit `gone` from the field (marched off, or aboard ship) is not drawn. */
+export const UNIT_STATES = ['formed', 'moving', 'engaged', 'routed', 'destroyed', 'gone'];
 
 /** What can happen to a person. */
 export const PERSON_EVENTS = ['wounded', 'killed', 'captured', 'command', 'arrives', 'leaves', 'action'];

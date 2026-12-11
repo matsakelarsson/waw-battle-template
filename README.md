@@ -19,7 +19,8 @@ What a battle site shows:
   depth along the way they face, with a NATO-style mark for the arm (a cross
   for foot, a slash for horse, a dot for guns) and their size above; ships as
   hulls, aircraft as planes. Engaged units are hatched, routed ones broken up,
-  destroyed ones left as an outline. Where a unit went in the last half hour
+  destroyed ones left as an outline; one gone from the field (marched off,
+  or aboard ship) is no longer drawn. Where a unit went in the last half hour
   trails behind it, with chevrons while it moves.
 - **The people**: follow anyone and the map keeps them at its centre and
   lists what happened to them; drag the map to let go.
@@ -90,13 +91,16 @@ are Julian, as historians give them, later ones Gregorian.
   id), and a `track` of timed points: `{ t, at, facing, frontage_m, depth_m,
   state, strength, note }`. `facing` is degrees clockwise from north; without
   it a unit faces the way it moves. A `state` (`formed`, `moving`, `engaged`,
-  `routed`, `destroyed`) lasts until a later point changes it. Between points a
-  unit moves in a straight line at an even pace, so add points where it turned
-  or stood still.
+  `routed`, `destroyed`, `gone`) lasts until a later point changes it; a unit
+  is not drawn from a `gone` point on (it marched off the field or went aboard
+  ship). Between points a unit moves in a straight line at an even pace, so
+  add points where it turned or stood still.
 - `people`: `id`, `name`, `role`, `side`, and a `track` of `{ t, at }` or
   `{ t, with: <unit id> }` (riding with a unit, wherever it goes); `events`:
   `{ t, kind, text, at }`, kinds `wounded`, `killed`, `captured`, `command`,
-  `arrives`, `leaves`, and `action` (anything else they did). An event with `at` is marked on the map; after `leaves`
+  `arrives`, `leaves`, and `action` (anything else they did); someone riding
+  with a unit that goes from the field needs a `leaves` event, or they are
+  drawn where it was. An event with `at` is marked on the map; after `leaves`
   the person is no longer drawn (unless followed).
 - `moments`: the story, `{ t, title, body: [paragraphs], facts: [[label,
   value]], view: { center, size_km } }`. The panel tells the latest moment at
@@ -129,7 +133,8 @@ are Julian, as historians give them, later ones Gregorian.
   the farther from it; twilight is longest around midsummer, the climb from
   sunrise to full day longest in winter. The low sun lights the field from
   where it stands, less through haze.
-  Gun smoke needs no data: it rises wherever a unit that fires is `engaged`.
+  Gun smoke needs no data: it rises wherever a unit that fires is `engaged`,
+  in battles from 1300 on (guns came to European battle in the 14th century).
 - `notes`, `sources`: `[{ title, url }]`.
 
 `npm run build` stops on errors (a unit on an unknown side, a track out of

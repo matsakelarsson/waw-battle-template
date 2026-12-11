@@ -2,9 +2,10 @@
 // setting, haze, the smoke of the guns and of anything burning. All of it
 // follows from the minute shown, so the dial can be turned either way and the
 // smoke is always the same at the same minute. Gun smoke rises wherever a unit
-// that fires is engaged; the light follows the height of the sun, worked out
-// from the date and place; the weather (battle.yaml "weather") gives haze over
-// the day, how much cloud let the sun through, the wind if it is known, and fires.
+// that fires is engaged, in battles from 1300 on; the light follows the height
+// of the sun, worked out from the date and place; the weather (battle.yaml
+// "weather") gives haze over the day, how much cloud let the sun through, the
+// wind if it is known, and fires.
 import { dayNumber, trackAt } from './battle-time.js';
 
 const FIRING = { infantry: 1, musketeers: 1, pike: 0.4, dragoons: 0.7, cavalry: 0.25, artillery: 2.4, ship: 2, armour: 1 };
@@ -12,6 +13,10 @@ const STEP = 2;          // minutes between puffs
 const LIFE = 55;         // minutes a puff of gun smoke lasts
 const FIRE_LIFE = 45;    // and a puff from a fire
 const PALL = 90;         // minutes the pall over long fighting lingers
+const FIRST_GUNS = 1300; // no gun smoke in battles older than this: guns came to European battle in the 14th century
+
+/** Whether the battle was fought with guns, and so has gun smoke. */
+export const hasGuns = (battle) => parseInt(battle.day, 10) >= FIRST_GUNS;
 
 // A soft round puff, drawn once per colour.
 const sprites = new Map();
@@ -75,6 +80,7 @@ export function drawSmoke(mainCtx, cam, battle, m, col) {
 
 function paintSmoke(ctx, cam, battle, m, col, LOW) {
   const weather = battle.weather || {};
+  const guns = hasGuns(battle);
   const [dx, dy] = drift(weather);
   const gun = puff(col.dark ? 'rgba(170,170,165,0.9)' : 'rgba(244,243,240,0.95)');
   const dark = puff(col.dark ? 'rgba(95,90,85,0.9)' : 'rgba(120,112,104,0.9)');
@@ -106,7 +112,7 @@ function paintSmoke(ctx, cam, battle, m, col, LOW) {
   // linger over the lines, the smoke the eyewitnesses saw (and in which, at
   // Lützen, the King lost his way): one every 5 minutes a unit is engaged,
   // cavalry with its pistols and carbines included.
-  for (const u of battle.units) {
+  for (const u of guns ? battle.units : []) {
     const fire = FIRING[u.type];
     if (!fire) continue;
     const sp = engagedSpans(u);
@@ -125,7 +131,7 @@ function paintSmoke(ctx, cam, battle, m, col, LOW) {
   }
   // Gun smoke: puffs along the front of every unit that fires, while engaged,
   // growing and thinning as they drift.
-  for (const u of battle.units) {
+  for (const u of guns ? battle.units : []) {
     const fire = FIRING[u.type];
     if (!fire) continue;
     const sp = engagedSpans(u);

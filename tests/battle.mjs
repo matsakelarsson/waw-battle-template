@@ -154,6 +154,18 @@ test('the light follows the sun: night, a long dawn, full day only once the sun 
   }
 });
 
+test('a unit is drawn from its first point until it is gone from the field', async () => {
+  const { placeUnits } = await import('../site/units.js');
+  const track = [
+    { m: 60, at: [0, 0], state: 'formed', frontage: 100, depth: 10 },
+    { m: 120, at: [1, 0], state: 'moving', frontage: 100, depth: 10 },
+    { m: 180, at: [2, 0], state: 'gone', frontage: 100, depth: 10 },
+  ];
+  const cam = { scale: 1, toScreen: ([x, y]) => [x, y] };
+  const shown = (m) => placeUnits([{ id: 'u', type: 'infantry', track }], m, cam).length;
+  assert.deepEqual([30, 60, 150, 179, 180, 240].map(shown), [0, 1, 1, 1, 0, 0]);
+});
+
 test('someone riding with a unit stays with it, then rides to their next place in time', async () => {
   const { personAt } = await import('../site/people.js');
   const units = new Map([
