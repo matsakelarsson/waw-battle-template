@@ -195,6 +195,14 @@ function woods(ctx, col) {
   return woodsPattern;
 }
 
+// A canvas to draw on aside (the relief over the roads), kept between frames.
+let scratchCtx = null;
+function scratch(w, h) {
+  if (!scratchCtx) scratchCtx = document.createElement('canvas').getContext('2d');
+  if (scratchCtx.canvas.width !== w || scratchCtx.canvas.height !== h) { scratchCtx.canvas.width = w; scratchCtx.canvas.height = h; }
+  return scratchCtx;
+}
+
 /** Draw the terrain for the camera: hillshade, contours, period features and their names. */
 export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
   ctx.fillStyle = col.land; ctx.fillRect(0, 0, cam.w, cam.h);
@@ -299,11 +307,51 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
     else if (f.kind === 'hedge') lines(f, px(f.width || 3, 1.5), col.woodsEdge, [1.5, 2.5]);
     else if (f.kind === 'earthwork') { lines(f, px(f.width || 8, 2.5), col.building); lines(f, px(f.width || 8, 2.5) * 0.4, col.land); }
   }
-  for (const f of terrain.features) {
-    if (!visible(f) || !f.lines || (f.kind !== 'road' && f.kind !== 'track')) continue;
-    const w = px(f.width || (f.kind === 'road' ? 12 : 5), f.kind === 'road' ? 2.6 : 1.4);
+  const roads = terrain.features.filter((f) => visible(f) && f.lines && (f.kind === 'road' || f.kind === 'track'));
+  const roadWidth = (f) => px(f.width || (f.kind === 'road' ? 12 : 5), f.kind === 'road' ? 2.6 : 1.4);
+  for (const f of roads) {
+    const w = roadWidth(f);
     if (f.kind === 'road') lines(f, w + 2, col.roadEdge);
     lines(f, w, col.road, f.kind === 'track' ? [5, 3] : []);
+  }
+  // The relief over the roads as over the ground round them: a road darkens
+  // where it runs down into a slope's shadow and lightens where it climbs into
+  // the light. The hillshade is drawn again, only where the roads are.
+  if (roads.length && terrain.hillshade && hillshadeImage?.complete && hillshadeImage.naturalWidth) {
+    const o = scratch(ctx.canvas.width, ctx.canvas.height);
+    o.setTransform(1, 0, 0, 1, 0, 0); o.clearRect(0, 0, o.canvas.width, o.canvas.height); o.setTransform(ctx.getTransform());
+    o.strokeStyle = '#000'; o.lineCap = 'round'; o.lineJoin = 'round';
+    for (const f of roads) { o.lineWidth = roadWidth(f); for (const l of f.lines) { o.beginPath(); l.forEach((p, i) => { const [x, y] = T(p); i ? o.lineTo(x, y) : o.moveTo(x, y); }); o.stroke(); } }
+    const [x0, y1] = T(terrain.hillshade.sw), [x1, y0] = T(terrain.hillshade.ne);
+    o.globalCompositeOperation = 'source-in'; o.globalAlpha = col.dark ? 0.6 : 0.9;
+    o.drawImage(hillshadeImage, x0, y0, x1 - x0, y1 - y0);
+    o.globalCompositeOperation = 'source-over'; o.globalAlpha = 1;
+    // Twice: a road is pale, and once would barely show the slope.
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(o.canvas, 0, 0); ctx.drawImage(o.canvas, 0, 0); ctx.restore();
+  }
+  // Steep stretches marked as road maps mark them: chevrons pointing uphill,
+  // one for 5-9 %, two for 9-13 %, three for steeper (tools/compile.mjs).
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const f of roads) {
+    if (!f.grades) continue;
+    const w = roadWidth(f), s = Math.max(5, Math.min(8, w * 1.1)), gap = s * 0.8, lw = Math.max(1.5, Math.min(2.2, w * 0.25));
+    let last = null;
+    for (const [mx, my, ux, uy, level] of f.grades) {
+      const [x, y] = T([mx, my]);
+      if (x < -20 || y < -20 || x > cam.w + 20 || y > cam.h + 20) continue;
+      if (last && Math.hypot(x - last[0], y - last[1]) < 34) continue;   // far out, fewer
+      last = [x, y];
+      const dx = ux, dy = -uy;   // uphill, on screen
+      ctx.beginPath();
+      for (let k = 0; k < level; k++) {
+        const cx = x + dx * (k - (level - 1) / 2) * gap, cy = y + dy * (k - (level - 1) / 2) * gap;
+        ctx.moveTo(cx - dx * s * 0.4 - dy * s * 0.65, cy - dy * s * 0.4 + dx * s * 0.65);
+        ctx.lineTo(cx + dx * s * 0.4, cy + dy * s * 0.4);
+        ctx.lineTo(cx - dx * s * 0.4 + dy * s * 0.65, cy - dy * s * 0.4 - dx * s * 0.65);
+      }
+      ctx.strokeStyle = col.halo; ctx.lineWidth = lw + 2; ctx.stroke();
+      ctx.strokeStyle = col.ink; ctx.lineWidth = lw; ctx.stroke();
+    }
   }
   // Points: windmills, churches, castles, monuments.
   for (const f of terrain.features) {

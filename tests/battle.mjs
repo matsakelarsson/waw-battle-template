@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import YAML from 'yaml';
 import { clock, lerpAngle, minutes, parseClock, pathUntil, projection, trackAt } from '../site/battle-time.js';
-import { compileBattle, gazetteer, mentions } from '../tools/compile.mjs';
+import { compileBattle, gazetteer, gradeMarks, mentions } from '../tools/compile.mjs';
 import { momentAt } from '../site/panel.js';
 
 test('battle time counts minutes from midnight of the first day, and past it', () => {
@@ -127,4 +127,17 @@ test('places are found in a moment by name, part of a name, a leading "the" and 
     ['the Causeway Heights', 'The Causeway Heights'], ['Kadikoi', 'Kadikoi'],
   ]);
   assert.deepEqual(said('Redoubt No. 10 and No. 1.'), [['Redoubt No. 10', 'Redoubt No. 10'], ['No. 1', "Redoubt No. 1 (Canrobert's Hill)"]]);
+});
+
+test('a road is marked where it climbs, pointing uphill, by how steep it is', () => {
+  // 1 km due east: flat for 300 m, then up at 7 %, then down at 15 %.
+  const height = ([x]) => (x < 300 ? 0 : x < 600 ? (x - 300) * 0.07 : 21 - (x - 600) * 0.15);
+  const marks = gradeMarks([[0, 0], [500, 0], [1000, 0]], height);
+  assert.ok(marks.length >= 3);
+  for (const [x, , ux, , level] of marks) {
+    assert.ok(x > 240, `no mark on the flat (at ${x})`);
+    if (x > 360 && x < 540) assert.deepEqual([ux, level], [1, 1]);     // up to the east, one chevron
+    if (x > 660 && x < 900) assert.deepEqual([ux, level], [-1, 3]);    // up to the west, three
+  }
+  assert.ok(marks.every((m, i) => !i || m[0] - marks[i - 1][0] >= 140), 'spaced out');
 });

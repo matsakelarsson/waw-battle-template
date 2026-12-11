@@ -71,7 +71,13 @@ Words follow World at War's glossary. Times are local clock times,
   block of houses, with its `settlement`), `street`s, a `square`, a `wall`
   with `gate`s, a `moat`, and a `castle` and `church` (polygon or point).
   `from` and `until` (times) show a feature only for part of the battle (a
-  village set on fire). `aliases` lists other names the moments use for a
+  village set on fire). Roads and tracks are shaded with the relief, and where
+  they climb 5 % or more (on the ground as estimated, from the elevation grid
+  `tools/terrain.mjs` keeps in `terrain/terrain.json`) they get chevrons
+  pointing uphill, as on road maps: one to 9 %, two to 13 %, three steeper;
+  run `tools/terrain.mjs` again for a battle made before this. Draw a road
+  with enough points to follow its bends: a few straight segments read as a
+  modern ruler line. `aliases` lists other names the moments use for a
   feature (`["No. 4"]` for "Redoubt No. 4"; "the castle"): see `moments`.
 - `units`: `id`, `side`, `name`, `short` (a label for when zoomed out),
   `type` and `echelon` (`site/lists.js`), `strength`, `commander` (a person's

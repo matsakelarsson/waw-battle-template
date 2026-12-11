@@ -257,7 +257,16 @@ function png(width, height, data) {
 await mkdir(join(ROOT, 'terrain'), { recursive: true });
 const image = png(W, H, rgba);
 await writeFile(join(ROOT, 'terrain/hillshade.png'), image);
-const meta = { method, bbox, width: W, height: H, resolution_m: RES, min: Math.round(min * 10) / 10, max: Math.round(max * 10) / 10, exaggeration, interval, contours: contourLines,
+// The estimated ground's height on a coarse grid (about 60 m), for the grades of the roads
+// (tools/compile.mjs): decimetres as little-endian 16-bit integers, base64.
+const F = Math.max(1, Math.round(60 / RES)), gw = Math.ceil(W / F), gh = Math.ceil(H / F), cells = new Int16Array(gw * gh);
+for (let J = 0; J < gh; J++) for (let I = 0; I < gw; I++) {
+  let sum = 0, n = 0;
+  for (let j = J * F; j < Math.min(H, J * F + F); j++) for (let i = I * F; i < Math.min(W, I * F + F); i++) { const v = z[j * W + i]; if (Number.isFinite(v)) { sum += v; n++; } }
+  cells[J * gw + I] = Math.round((n ? sum / n : min) * 10);
+}
+const elevation = { width: gw, height: gh, cell: F, data: Buffer.from(cells.buffer).toString('base64') };
+const meta = { method, bbox, width: W, height: H, resolution_m: RES, min: Math.round(min * 10) / 10, max: Math.round(max * 10) / 10, exaggeration, interval, contours: contourLines, elevation,
   source: 'Copernicus GLO-30 DEM (© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA)' };
 await writeFile(join(ROOT, 'terrain/terrain.json'), JSON.stringify(meta));
 console.log(`terrain/: ${W}×${H} px at ${RES} m, ground ${meta.min}–${meta.max} m, relief ×${exaggeration}, contours every ${interval} m (${contourLines.length} levels), hillshade ${(image.length / 1024).toFixed(0)} KB`);

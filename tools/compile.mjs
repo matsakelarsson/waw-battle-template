@@ -68,6 +68,55 @@ export function mentions(text, places) {
   return found.sort((a, z) => a[0] - z[0]);
 }
 
+/**
+ * The estimated ground's height at a place ([lon, lat]), from the coarse grid
+ * tools/terrain.mjs writes into terrain.json (`elevation`); null outside it.
+ */
+export function heightAt(terrain, [lon, lat]) {
+  const E = terrain?.elevation;
+  if (!E) return null;
+  if (!E.cells) { const b = Buffer.from(E.data, 'base64'); E.cells = new Int16Array(b.buffer, b.byteOffset, b.length / 2); }
+  const [w, s, e, n] = terrain.bbox;
+  const fx = ((lon - w) / (e - w)) * (terrain.width / E.cell) - 0.5, fy = ((n - lat) / (n - s)) * (terrain.height / E.cell) - 0.5;
+  if (fx < 0 || fy < 0 || fx > E.width - 1 || fy > E.height - 1) return null;
+  const i = Math.min(E.width - 2, Math.floor(fx)), j = Math.min(E.height - 2, Math.floor(fy)), u = fx - i, v = fy - j;
+  const c = (I, J) => E.cells[J * E.width + I] / 10;
+  return (c(i, j) * (1 - u) + c(i + 1, j) * u) * (1 - v) + (c(i, j + 1) * (1 - u) + c(i + 1, j + 1) * u) * v;
+}
+
+/**
+ * Where a road climbs: marks every `spacing` metres or so along a line (in
+ * metres) where the grade over 100 m is 5 % or more, as [x, y, ux, uy, level],
+ * (ux, uy) pointing uphill along the road and level 1 (5-9 %), 2 (9-13 %) or 3
+ * (steeper), as road maps mark them with chevrons.
+ */
+export function gradeMarks(line, height, spacing = 140) {
+  // Points every 20 m along the line, with their heights.
+  const pts = [];
+  let d = 0;
+  for (let k = 1; k < line.length; k++) {
+    const [x0, y0] = line[k - 1], [x1, y1] = line[k], L = Math.hypot(x1 - x0, y1 - y0);
+    for (; d < L; d += 20) pts.push({ x: x0 + ((x1 - x0) * d) / L, y: y0 + ((y1 - y0) * d) / L });
+    d -= L;
+  }
+  pts.push({ x: line.at(-1)[0], y: line.at(-1)[1] });
+  for (const p of pts) p.z = height([p.x, p.y]);
+  const marks = [];
+  let last = -Infinity;
+  for (let i = 2; i < pts.length - 2; i++) {
+    const a = pts[Math.max(0, i - 3)], b = pts[Math.min(pts.length - 1, i + 3)];
+    if (a.z == null || b.z == null) continue;
+    const run = Math.hypot(b.x - a.x, b.y - a.y);
+    if (run < 60) continue;
+    const grade = (b.z - a.z) / run, g = Math.abs(grade);
+    if (g < 0.05 || i * 20 - last < spacing) continue;
+    const sign = grade > 0 ? 1 : -1, ux = ((b.x - a.x) / run) * sign, uy = ((b.y - a.y) / run) * sign;
+    marks.push([Math.round(pts[i].x), Math.round(pts[i].y), +ux.toFixed(3), +uy.toFixed(3), g < 0.09 ? 1 : g < 0.13 ? 2 : 3]);
+    last = i * 20;
+  }
+  return marks;
+}
+
 export function compileBattle(b, { terrain = null } = {}) {
   const errors = [], warnings = [];
   const err = (m) => errors.push(m), warn = (m) => warnings.push(m);
@@ -267,6 +316,14 @@ export function compileBattle(b, { terrain = null } = {}) {
       const [w, s, e, n] = terrain.bbox;
       hillshade = { image: 'terrain/hillshade.png', sw: place([w, s], 'terrain bbox', false), ne: place([e, n], 'terrain bbox', false), min: terrain.min, max: terrain.max, interval: terrain.interval, method: terrain.method };
       hillshade.contours = terrain.contours.map((c) => ({ elev: c.elev, lines: c.lines.map((l) => l.map((p) => place(p, 'contour', false))) }));
+      // How steep the roads and tracks are, on the ground as estimated.
+      if (terrain.elevation) {
+        const height = (xy) => heightAt(terrain, proj.toLonLat(xy));
+        for (const f of features) if ((f.kind === 'road' || f.kind === 'track') && f.lines) {
+          const marks = f.lines.flatMap((l) => gradeMarks(l, height));
+          if (marks.length) f.grades = marks;
+        }
+      }
     }
   }
 
