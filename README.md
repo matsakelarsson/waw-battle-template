@@ -92,7 +92,10 @@ are Julian, as historians give them, later ones Gregorian.
   through their points as smooth curves; `smooth: false` keeps one
   straight). `aliases` lists other names the moments use for a
   feature (`["No. 4"]` for "Redoubt No. 4"; "the castle"): see `moments`;
-  `named: false` draws it without its name (tap it for the name).
+  `named: false` draws it without its name (tap it for the name). A
+  `fence` (rail or board) is drawn, labelled and tapped only once 1 km is
+  over 200 px on screen (`FENCE_SCALE`: about 4.6 km across on a desktop,
+  2 km on a phone), so a field's many fences can go in one feature's `lines`.
 - `units`: `id`, `side`, `name`, `short` (a label for when zoomed out;
   `named: false` for none at all, as for many marks of one fleet),
   `type` and `echelon` (`site/lists.js`), `strength`, `commander` (a person's

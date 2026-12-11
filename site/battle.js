@@ -250,7 +250,7 @@ cam.onTap = (pt) => {
   let html;
   if (u) { focus = u.u.id; html = unitPop(battle, u); } else {
     focus = null;
-    html = groundPop(battle, cam.toWorld(pt), m, 12 / cam.scale);
+    html = groundPop(battle, cam.toWorld(pt), m, 12 / cam.scale, cam.scale);
     if (!html) { closePop(); draw(); return; }
   }
   pop.innerHTML = `${html}<button type="button" class="popclose" aria-label="Close">×</button>`;

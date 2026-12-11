@@ -47,9 +47,12 @@ export const PERSON_EVENTS = ['wounded', 'killed', 'captured', 'command', 'arriv
  */
 export const TERRAIN_KINDS = {
   woods: ['area'], village: ['area'], town: ['area'], building: ['area'], block: ['area'], square: ['area'], fields: ['area'], marsh: ['area'], water: ['area'],
-  road: ['line'], track: ['line'], street: ['line'], ditch: ['line'], stream: ['line'], river: ['line'], wall: ['line'], moat: ['line'], hedge: ['line'], earthwork: ['line'],
+  road: ['line'], track: ['line'], street: ['line'], ditch: ['line'], stream: ['line'], river: ['line'], wall: ['line'], moat: ['line'], hedge: ['line'], fence: ['line'], earthwork: ['line'],
   hill: ['label', 'line'], windmill: ['point'], church: ['point', 'area'], castle: ['point', 'area'], monument: ['point'], gate: ['point'],
 };
+
+/** A fence (rail or board) is drawn, labelled and tapped only when the map is closer in than this, in pixels per metre: a field's many fences would hide the ground further out. */
+export const FENCE_SCALE = 0.2;
 
 /**
  * What the ground was, under the feet and hooves: each kind with a name for

@@ -5,6 +5,7 @@
 // estimated for the battle (tools/terrain.mjs), then the period features:
 // woods, waters, roads, and towns drawn block by block within their walls.
 import { drawGround } from './ground.js';
+import { FENCE_SCALE } from './lists.js';
 import { drawHouses } from './town.js';
 
 const MIN_SCALE = 0.02, MAX_SCALE = 3;   // px per metre: about 50 km to 300 m across a phone
@@ -208,7 +209,7 @@ function outline(pts, r) {
   return [...left, ...cap(end, ea, sweep(end, ea, [ex, ey])), ...right.slice().reverse(), ...cap(start, sa, sweep(start, sa, [-sx, -sy]))];
 }
 
-const HIDDEN_LABELS = new Set(['block', 'street', 'square', 'gate', 'church', 'castle', 'moat', 'wall', 'building']);
+const HIDDEN_LABELS = new Set(['block', 'street', 'square', 'gate', 'church', 'castle', 'moat', 'wall', 'building', 'fence']);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 let woodsPattern = null, woodsKey = '';
@@ -321,7 +322,7 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
       }
     }
   }
-  // Lines: streams and rivers, ditches, hedges, walls and earthworks, then roads on top.
+  // Lines: streams and rivers, ditches, hedges, fences (once close enough to tell them apart) and earthworks, then roads on top.
   const lines = (f, width, color, dash = []) => {
     ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     for (const l of f.lines) { path(l, false); ctx.stroke(); }
@@ -334,6 +335,7 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
     else if (f.kind === 'stream') lines(f, px(f.width || 4, 1.4), col.river);
     else if (f.kind === 'ditch') lines(f, px(f.width || 3, 1.2), col.river, [4, 2]);
     else if (f.kind === 'hedge') lines(f, px(f.width || 3, 1.5), col.woodsEdge, [1.5, 2.5]);
+    else if (f.kind === 'fence' && cam.scale > FENCE_SCALE) lines(f, px(f.width || 1, 0.8), col.roadEdge, [3, 2]);
     else if (f.kind === 'earthwork') { lines(f, px(f.width || 8, 2.5), col.building); lines(f, px(f.width || 8, 2.5) * 0.4, col.land); }
   }
   const roads = terrain.features.filter((f) => visible(f) && f.lines && (f.kind === 'road' || f.kind === 'track'));
@@ -431,6 +433,7 @@ export function drawTerrainLabels(ctx, cam, terrain, m, col, which, taken = [], 
     // The places the moment names come first, whatever the zoom; they are not drawn again after.
     const told = mentioned.has(f.name);
     if (told !== (which === 'mentioned') || !f.name || !visible(f) || done.has(f.name)) continue;
+    if (f.kind === 'fence' && cam.scale <= FENCE_SCALE) continue;
     if (!told) {
       // Inside towns only the town's name; the rest show when tapped.
       if (HIDDEN_LABELS.has(f.kind) || f.named === false) continue;
