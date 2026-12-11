@@ -63,8 +63,8 @@ export class Camera {
    */
   follow(where, scale = this.scale, now = false) {
     cancelAnimationFrame(this.anim);
-    this.lock = null;
-    const done = () => { this.lock = where; this.onMove(); };
+    this.lock = null; this.toward = where;   // gliding to them: a drag now lets go too
+    const done = () => { this.toward = null; this.lock = where; this.onMove(); };
     if (now || matchMedia('(prefers-reduced-motion: reduce)').matches) { this.scale = scale; done(); return; }
     const from = { cx: this.cx, cy: this.cy, scale: this.scale }, t0 = performance.now(), ms = 500;
     const step = (t) => {
@@ -76,12 +76,13 @@ export class Camera {
     };
     this.anim = requestAnimationFrame(step);
   }
-  unfollow() { cancelAnimationFrame(this.anim); this.lock = null; }
+  unfollow() { cancelAnimationFrame(this.anim); this.lock = this.toward = null; }
   /** Centre on the point followed, if any: called before each draw. */
   keepLocked() { const at = this.lock?.(); if (at) { this.cx = at[0]; this.cy = at[1]; } }
   // The reader moved the map: stop following.
-  release() { if (this.lock) { this.lock = null; this.onUnlock?.(); } }
+  release() { if (this.lock || this.toward) { cancelAnimationFrame(this.anim); this.lock = this.toward = null; this.onUnlock?.(); } }
   zoomAt(factor, sx = this.w / 2, sy = this.h / 2) {
+    if (this.toward) this.release();   // still gliding to someone: zooming by hand lets go
     if (this.lock) { sx = this.w / 2; sy = this.h / 2; } else cancelAnimationFrame(this.anim);   // following: zoom round them
     const before = this.toWorld([sx, sy]);
     this.scale = clamp(this.scale * factor, MIN_SCALE, MAX_SCALE);
@@ -89,31 +90,47 @@ export class Camera {
     this.cx += before[0] - after[0]; this.cy += before[1] - after[1];
     this.byHand = true; this.onMove();
   }
+  /** Move the camera so that the world point `at` lies under the screen point [sx, sy]. */
+  pin(at, [sx, sy]) { this.cx = at[0] - (sx - this.w / 2) / this.scale; this.cy = at[1] + (sy - this.h / 2) / this.scale; }
+  // Drag and pinch keep the place under each finger under it, as World at
+  // War's map does: a finger takes hold of the place under it when the move
+  // starts, both fingers of a pinch hold the place under their midpoint, and
+  // when one lifts the other takes hold of the place now under it. Nothing is
+  // added up move by move, so nothing can drift or jump.
   listen() {
-    const c = this.canvas, pts = new Map();
-    let last = null, moved = 0, pinch = 0;
+    const c = this.canvas, pts = new Map();   // pointer id → { x, y, at }
+    let moved = 0, pinch = null, wheelAt = -1e9, sideways = null, held = [0, 0];
+    const mid = () => { const [a, b] = [...pts.values()]; return [(a.x + b.x) / 2, (a.y + b.y) / 2]; };
+    const spread = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y) || 1; };
+    // Take hold anew from the camera as it is now (it may have glided or followed someone since).
+    const grip = () => {
+      for (const p of pts.values()) p.at = null;
+      pinch = pts.size === 2 ? { d: spread(), scale: this.scale, at: this.toWorld(mid()) } : null;
+    };
     c.addEventListener('pointerdown', (e) => {
-      c.setPointerCapture(e.pointerId); pts.set(e.pointerId, [e.offsetX, e.offsetY]);
-      moved = 0; last = [e.offsetX, e.offsetY];
-      if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = Math.hypot(a[0] - b[0], a[1] - b[1]); }
+      c.setPointerCapture(e.pointerId); pts.set(e.pointerId, { x: e.offsetX, y: e.offsetY, at: null });
+      if (pts.size === 1) moved = 0;
+      if (pts.size === 2) { if (this.toward) this.release(); cancelAnimationFrame(this.anim); grip(); }   // still gliding to someone: a pinch lets go
     });
     c.addEventListener('pointermove', (e) => {
-      if (!pts.has(e.pointerId)) return;
-      pts.set(e.pointerId, [e.offsetX, e.offsetY]);
-      if (pts.size === 2) {
-        const [a, b] = [...pts.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
-        if (pinch) this.zoomAt(d / pinch, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
-        pinch = d; moved += 10; return;
+      const p = pts.get(e.pointerId);
+      if (!p) return;
+      moved += Math.abs(e.offsetX - p.x) + Math.abs(e.offsetY - p.y);
+      const from = [p.x, p.y];
+      p.x = e.offsetX; p.y = e.offsetY;
+      if (pts.size === 2 && pinch) {
+        this.scale = clamp(pinch.scale * spread() / pinch.d, MIN_SCALE, MAX_SCALE);
+        if (!this.lock) this.pin(pinch.at, mid());   // following: zoom round them
+        moved += 10; this.byHand = true; this.onMove(); return;
       }
-      const dx = e.offsetX - last[0], dy = e.offsetY - last[1];
-      last = [e.offsetX, e.offsetY]; moved += Math.abs(dx) + Math.abs(dy);
-      if (moved < 4) return;
-      cancelAnimationFrame(this.anim); this.release();
-      this.cx -= dx / this.scale; this.cy += dy / this.scale;
+      if (pts.size !== 1 || moved < 4) return;
+      if (!p.at) { cancelAnimationFrame(this.anim); this.release(); p.at = this.toWorld(from); }
+      this.pin(p.at, [p.x, p.y]);
       this.byHand = true; this.dragging = true; this.onMove();
     });
     const up = (e) => {
-      pts.delete(e.pointerId); pinch = 0;
+      if (!pts.delete(e.pointerId)) return;
+      grip();
       if (!pts.size) setTimeout(() => { this.dragging = false; }, 0);
       if (e.type === 'pointerup' && moved < 4 && !pts.size) this.onTap?.([e.offsetX, e.offsetY]);
     };
@@ -121,11 +138,23 @@ export class Camera {
     c.addEventListener('wheel', (e) => {
       e.preventDefault();
       // A pinch on a trackpad comes as a wheel with ctrlKey; a mouse wheel scrolls in lines.
-      const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
-      if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(dy) * 1.5) {
-        this.release(); this.cx += e.deltaX / this.scale; this.byHand = true; this.onMove(); return;
+      let dx = e.deltaX, dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;
+      // A swipe pans sideways or zooms, kept until it pauses, so a swipe that
+      // wanders does not switch between the two. Which it is waits until the
+      // swipe has gone far enough to show its direction; until then its moves
+      // are saved up, then made at once.
+      if (e.timeStamp - wheelAt > 200) { sideways = null; held = [0, 0]; }
+      wheelAt = e.timeStamp;
+      if (sideways === null) {
+        held[0] += dx; held[1] += dy; [dx, dy] = held;
+        if (!e.ctrlKey && Math.abs(dx) + Math.abs(dy) < 4) return;
+        sideways = !e.ctrlKey && Math.abs(dx) > Math.abs(dy) * 1.5;
       }
-      this.zoomAt(Math.exp(-dy * (e.ctrlKey ? 0.01 : 0.0022)), e.offsetX, e.offsetY);
+      if (!e.ctrlKey && sideways) {
+        this.release(); this.cx += dx / this.scale; this.byHand = true; this.onMove(); return;
+      }
+      // At most about a factor of 1.6 an event, so one big event cannot fling the zoom.
+      this.zoomAt(Math.exp(clamp(-dy * (e.ctrlKey ? 0.01 : 0.0022), -0.5, 0.5)), e.offsetX, e.offsetY);
     }, { passive: false });
   }
 }
