@@ -83,6 +83,8 @@ export function drawGround(ctx, cam, ground, col, el) {
   if (!ground?.default && !ground?.areas?.length) return false;
   if (ground.default) { ctx.fillStyle = pattern(ctx, ground.default.kind, cam, el, col.dark); ctx.fillRect(0, 0, cam.w, cam.h); }
   for (const a of ground.areas) {
+    const [x0, y0, x1, y1] = polygonsBox(a.polygons), [sx0, sy0] = cam.toScreen([x0, y1]), [sx1, sy1] = cam.toScreen([x1, y0]);
+    if (sx1 < 0 || sy1 < 0 || sx0 > cam.w || sy0 > cam.h) continue;   // off the picture
     ctx.beginPath();
     for (const ring of a.polygons) ring.forEach((p, i) => { const [x, y] = cam.toScreen(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
     ctx.fillStyle = pattern(ctx, a.kind, cam, el, col.dark); ctx.fill('evenodd');
@@ -100,8 +102,7 @@ const rand = (i, j, k) => { let h = (i * 374761393 + j * 668265263 + k * 1442695
 function drawTrees(ctx, cam, area) {
   const step = Math.max(CROWN_M, 3.2 / cam.scale);   // never closer than about 3 px apart
   const px = step * cam.scale;
-  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
-  for (const ring of area.polygons) for (const [x, y] of ring) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+  let [x0, y0, x1, y1] = polygonsBox(area.polygons);
   // Only what is on screen.
   const [wx0, wy1] = cam.toWorld ? cam.toWorld([0, 0]) : [x0, y1], [wx1, wy0] = cam.toWorld ? cam.toWorld([cam.w, cam.h]) : [x1, y0];
   x0 = Math.max(x0, wx0 - step); x1 = Math.min(x1, wx1 + step); y0 = Math.max(y0, wy0 - step); y1 = Math.min(y1, wy1 + step);
@@ -130,16 +131,41 @@ function drawTrees(ctx, cam, area) {
   ctx.restore();
 }
 
-const insideRing = ([x, y], ring) => {
-  let c = false;
-  for (let a = 0, b = ring.length - 1; a < ring.length; b = a++) {
+// Each outline's edges sorted into bands of height, made once per outline, so
+// a point is tested only against the edges at its height: a wood is tested
+// for every tree it might hold.
+const BAND = 40;   // metres
+const bands = new WeakMap();   // polygons → { box, rows: Map(band → [xa, ya, xb, yb, …]) }
+function edgeBands(polygons) {
+  let e = bands.get(polygons);
+  if (e) return e;
+  const rows = new Map(), box = [Infinity, Infinity, -Infinity, -Infinity];
+  for (const ring of polygons) for (let a = 0, b = ring.length - 1; a < ring.length; b = a++) {
     const [xa, ya] = ring[a], [xb, yb] = ring[b];
+    box[0] = Math.min(box[0], xa); box[1] = Math.min(box[1], ya); box[2] = Math.max(box[2], xa); box[3] = Math.max(box[3], ya);
+    if (ya === yb) continue;   // never crossed by a level ray
+    for (let i = Math.floor(Math.min(ya, yb) / BAND), hi = Math.floor(Math.max(ya, yb) / BAND); i <= hi; i++) {
+      let row = rows.get(i);
+      if (!row) rows.set(i, (row = []));
+      row.push(xa, ya, xb, yb);
+    }
+  }
+  bands.set(polygons, (e = { box, rows }));
+  return e;
+}
+/** The box round an outline's rings: [x0, y0, x1, y1] in metres. */
+export const polygonsBox = (polygons) => edgeBands(polygons).box;
+/** Inside the rings taken even-odd, as they are filled: a ring inside another is a hole. */
+export function insidePolygons([x, y], polygons) {
+  const row = edgeBands(polygons).rows.get(Math.floor(y / BAND));
+  if (!row) return false;
+  let c = false;
+  for (let i = 0; i < row.length; i += 4) {
+    const xa = row[i], ya = row[i + 1], xb = row[i + 2], yb = row[i + 3];
     if ((ya > y) !== (yb > y) && x < ((xb - xa) * (y - ya)) / (yb - ya) + xa) c = !c;
   }
   return c;
-};
-/** Inside the rings taken even-odd, as they are filled: a ring inside another is a hole. */
-export const insidePolygons = (pt, polygons) => polygons.reduce((n, ring) => n + (insideRing(pt, ring) ? 1 : 0), 0) % 2 === 1;
+}
 
 /** What the ground is at a point (metres): the topmost area there, else the default. */
 export function groundAt(ground, pt) {
