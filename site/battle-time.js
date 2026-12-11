@@ -93,10 +93,10 @@ export function trackAt(points, m, place = (p) => p.at) {
 }
 
 /** The points a track passed through up to minute `m`, ending where it stands. */
-export function pathUntil(points, m, place = (p) => p.at) {
+export function pathUntil(points, m) {
   const out = [];
-  for (const p of points) { if (p.m > m) break; out.push(place(p, p.m)); }
-  const now = trackAt(points, m, place);
+  for (const p of points) { if (p.m > m) break; out.push(p.at); }
+  const now = trackAt(points, m);
   if (now) out.push(now.at);
   return out;
 }

@@ -1,9 +1,8 @@
 // People on the battlefield: each a ringed mark in their side's ink, riding
 // with a unit or standing where the sources put them. The one being followed
-// has their way so far drawn and the camera kept on them. What happened to
-// someone (wounded, killed, captured) shows on the map when it happened, and
-// stays as a mark after.
-import { pathUntil, trackAt } from './battle-time.js';
+// has the camera kept on them. What happened to someone (wounded, killed,
+// captured) shows on the map when it happened, and stays as a mark after.
+import { trackAt } from './battle-time.js';
 
 const RIDE = 200;   // metres a minute: someone riding from one place to the next (12 km/h)
 
@@ -22,10 +21,6 @@ export function personAt(person, m, unitsById) {
   const a = place(p, m), b = place(q, m), d = Math.hypot(b[0] - a[0], b[1] - a[1]);
   const ride = Math.min(q.m - p.m, Math.max(3, d / RIDE)), f = Math.max(0, Math.min(1, (m - (q.m - ride)) / ride));
   return { ...s, at: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], moving: f > 0 && f < 1 };
-}
-/** The way a person went up to minute `m`, in metres. */
-export function personPath(person, m, unitsById) {
-  return pathUntil(person.track, m, placeFor(unitsById));
 }
 // A point "with" a unit is wherever that unit is at the time asked.
 const placeFor = (unitsById) => (p, m) => {
@@ -46,14 +41,6 @@ const initials = (name) => name.replace(/\b(of|von|af|the|de|van|zu)\b/gi, '').s
 /** Draw everyone at minute `m`; returns their screen places for hit tests. */
 export function drawPeople(ctx, people, m, cam, col, ink, unitsById, followed) {
   const out = [];
-  if (followed) {
-    const p = people.find((q) => q.id === followed), path = p && personPath(p, m, unitsById);
-    if (path?.length > 1) {
-      ctx.strokeStyle = ink(p.side); ctx.lineWidth = 2.5; ctx.setLineDash([1, 4]); ctx.lineCap = 'round';
-      ctx.beginPath(); path.forEach((q, i) => { const [x, y] = cam.toScreen(q); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.stroke();
-      ctx.setLineDash([]);
-    }
-  }
   for (const p of people) {
     const s = personAt(p, m, unitsById);
     if (!s) continue;

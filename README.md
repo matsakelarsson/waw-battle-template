@@ -21,8 +21,8 @@ What a battle site shows:
   hulls, aircraft as planes. Engaged units are hatched, routed ones broken up,
   destroyed ones left as an outline. Where a unit went in the last half hour
   trails behind it, with chevrons while it moves.
-- **The people**: follow anyone and the map keeps them at its centre, draws
-  the way they went and lists what happened to them; drag the map to let go.
+- **The people**: follow anyone and the map keeps them at its centre and
+  lists what happened to them; drag the map to let go.
 - **Time without steps**: World at War's dial, turning smoothly through the
   battle; drag it, flick it, swipe it, or play the battle.
 
