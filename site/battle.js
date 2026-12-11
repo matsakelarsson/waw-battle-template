@@ -9,7 +9,7 @@ import { clock, parseClock, projection } from './battle-time.js';
 import { WAW } from './lists.js';
 import { Camera, TerrainLayer, drawPlaceMark, drawTerrainLabels, mapColors, scaleBar } from './map.js';
 import { drawUnitLabels, drawUnits, placeUnits, unitAt } from './units.js';
-import { airWords, drawAir, drawFlames, drawSmoke } from './sky.js';
+import { airWords, drawAir, drawFlames, drawHaze, drawSmoke } from './sky.js';
 import { drawPeople, personAt, personAtScreen } from './people.js';
 import { groundPop, momentAt, renderEvents, renderLegend, renderMoment, renderNotes, renderPeople, unitPop } from './panel.js';
 import { clearGroundCache } from './ground.js';
@@ -89,6 +89,7 @@ function drawFrame() {
   cam.keepLocked();   // the person followed stays at the centre
   ctx.clearRect(0, 0, cam.w, cam.h);
   terrain.draw(ctx, cam, battle.terrain, m, col, hillshade, mapEl, colVersion);
+  if (air) drawHaze(ctx, cam, battle, m, col);
   placedUnits = placeUnits(battle.units, m, cam);
   drawUnits(ctx, placedUnits, m, cam, col, ink, { focus });
   // The air over the units (smoke, haze, the light), then people and names on top, legible.

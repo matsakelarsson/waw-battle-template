@@ -502,8 +502,13 @@ export class TerrainLayer {
         const f = cam.scale / v.scale;
         ctx.fillStyle = col.land; ctx.fillRect(0, 0, cam.w, cam.h);
         ctx.drawImage(this.canvas, cam.w / 2 + (v.cx - cam.cx) * cam.scale - (W / 2) * f, cam.h / 2 + (cam.cy - v.cy) * cam.scale - (H / 2) * f, W * f, H * f);
-        clearTimeout(this.timer);
-        this.timer = setTimeout(() => { this.stretching = false; this.view = null; this.onIdle(); }, 160);
+        // Only a change of zoom puts the fresh picture off: while the battle plays
+        // the map is drawn every frame, and those draws must not hold it back.
+        if (cam.scale !== this.stretchedAt) {
+          this.stretchedAt = cam.scale;
+          clearTimeout(this.timer);
+          this.timer = setTimeout(() => { this.stretching = false; this.stretchedAt = null; this.view = null; this.onIdle(); }, 160);
+        }
         return;
       }
       fresh();

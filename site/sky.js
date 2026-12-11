@@ -174,14 +174,57 @@ export function drawFlames(ctx, cam, battle, m) {
   ctx.restore();
 }
 
-/** Haze, the light of the hour and the low sun, over everything drawn so far. */
+// Haze lies in banks, thicker in some places than others: a soft uneven veil,
+// worked out once, the same every time, and laid over the ground by the metre.
+const HAZE_BANK = 5000;   // metres across one turn of the pattern
+const hazeTiles = new Map();
+function hazeTile(rgb) {
+  const key = rgb.join(',');
+  if (hazeTiles.has(key)) return hazeTiles.get(key);
+  const N = 128, c = document.createElement('canvas'); c.width = c.height = N;
+  const g = c.getContext('2d'), img = g.createImageData(N, N), ease = (t) => t * t * (3 - 2 * t);
+  const noise = (cells, x, y, seed) => {   // smooth value noise that wraps at the edge, so the pattern repeats without a seam
+    const fx = (x / N) * cells, fy = (y / N) * cells, x0 = Math.floor(fx), y0 = Math.floor(fy), tx = ease(fx - x0), ty = ease(fy - y0);
+    const h = (i, j) => hash(i % cells, j % cells, seed);
+    const a = h(x0, y0) + (h(x0 + 1, y0) - h(x0, y0)) * tx, b = h(x0, y0 + 1) + (h(x0 + 1, y0 + 1) - h(x0, y0 + 1)) * tx;
+    return a + (b - a) * ty;
+  };
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    const v = 0.55 * noise(3, x, y, 11) + 0.3 * noise(6, x, y, 12) + 0.15 * noise(12, x, y, 13), i = (y * N + x) * 4;
+    img.data[i] = rgb[0]; img.data[i + 1] = rgb[1]; img.data[i + 2] = rgb[2];
+    img.data[i + 3] = Math.round(255 * Math.max(0.4, Math.min(1, (v - 0.25) / 0.5)));
+  }
+  g.putImageData(img, 0, 0);
+  hazeTiles.set(key, c);
+  return c;
+}
+
+/**
+ * Haze over the ground, drawn under the units so the sides stay legible: grey
+ * banks, uneven, that take the colour and the contrast out of the land, drifting
+ * with the wind if it is known. A thin veil over everything follows in drawAir.
+ */
+export function drawHaze(ctx, cam, battle, m, col) {
+  const haze = along(battle.weather?.haze, m);
+  if (haze <= 0) return;
+  ctx.save();
+  const tile = hazeTile(col.dark ? [150, 156, 166] : [232, 233, 231]), p = ctx.createPattern(tile, 'repeat');
+  const [dx, dy] = drift(battle.weather), k = (HAZE_BANK * cam.scale) / tile.width, [ox, oy] = cam.toScreen([dx * m * 0.5, dy * m * 0.5]);
+  p.setTransform(new DOMMatrix([k, 0, 0, k, ox, oy]));
+  ctx.globalAlpha = Math.min(1, haze * (col.dark ? 0.8 : 1));
+  ctx.fillStyle = p;
+  ctx.fillRect(0, 0, cam.w, cam.h);
+  ctx.restore();
+}
+
+/** A thin veil of haze, the light of the hour and the low sun, over everything drawn so far. */
 export function drawAir(ctx, cam, battle, m, col) {
   const weather = battle.weather;
   if (!weather) return;
   const haze = along(weather.haze, m);
   if (haze > 0) {
     ctx.save();
-    ctx.globalAlpha = haze * (col.dark ? 0.22 : 0.32);
+    ctx.globalAlpha = haze * (col.dark ? 0.12 : 0.18);
     ctx.fillStyle = col.dark ? '#8a8f96' : '#f4f2ec';
     ctx.fillRect(0, 0, cam.w, cam.h);
     ctx.restore();
