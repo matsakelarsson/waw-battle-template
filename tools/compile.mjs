@@ -3,7 +3,7 @@
 // the view's centre (site/battle-time.js). Returns { battle, errors, warnings }.
 // The format is in README.md ("battle.yaml").
 import { isTime, minutes, projection } from '../site/battle-time.js';
-import { ECHELONS, GROUND_KINDS, INKS, LANDFORM_KINDS, PERSON_EVENTS, TERRAIN_KINDS, TOP_KEYS, UNIT_STATES, UNIT_TYPES } from '../site/lists.js';
+import { ECHELONS, GROUND_KINDS, INKS, LANDFORM_KINDS, KEYS, PERSON_EVENTS, TERRAIN_KINDS, UNIT_STATES, UNIT_TYPES } from '../site/lists.js';
 
 /** Chaikin's corner cutting, three times: a smooth curve near the points, through both ends. */
 const SMOOTH = new Set(['road', 'track', 'stream', 'river', 'ditch']);
@@ -49,7 +49,7 @@ export function gazetteer(features, ground) {
     if (f.name && f.kind !== 'block') add(f.name, { f: i }, points(f), f.aliases);
     if (f.kind === 'block' && f.settlement) add(f.settlement, { f: i }, points(f));
   });
-  ground.areas.forEach((a, i) => { if (a.label) add(a.label, { a: i }, a.polygons.flat()); });
+  ground.areas.forEach((a, i) => { if (a.label) add(a.label, { a: i }, a.polygons.flat(), a.aliases); });
   return [...byName.values()].map((p) => ({ name: p.name, features: p.features, areas: p.areas, box: p.box.map((v) => Math.round(v)), names: [...p.names] }));
 }
 
@@ -121,7 +121,11 @@ export function compileBattle(b, { terrain = null } = {}) {
   const errors = [], warnings = [];
   const err = (m) => errors.push(m), warn = (m) => warnings.push(m);
   if (!b || typeof b !== 'object') return { battle: null, errors: ['battle.yaml is empty'], warnings };
-  for (const k of Object.keys(b)) if (!TOP_KEYS.includes(k)) err(`unknown top-level key ${k}`);
+  // Only the keys each part may have (site/lists.js, KEYS); `hint` says where a known mistake belongs.
+  const keys = (o, kind, where, hint = {}) => {
+    if (o && typeof o === 'object' && !Array.isArray(o)) for (const k of Object.keys(o)) if (!KEYS[kind].includes(k)) err(`${where}: unknown key ${k}${hint[k] ? ` (${hint[k]})` : ''}`);
+  };
+  keys(b, 'top', 'battle.yaml');
   if (!b.id || !ID.test(b.id)) err('id: lower-case letters, digits and hyphens');
   if (!b.name) err('name is missing');
   if (!isTime(b.start) || !isTime(b.end)) { err('start and end must be battle times, "YYYY-MM-DDTHH:MM"'); return { battle: null, errors, warnings }; }
@@ -142,6 +146,7 @@ export function compileBattle(b, { terrain = null } = {}) {
     else utcOffset = (o[1] === '-' ? -1 : 1) * (Number(o[2]) + Number(o[3]) / 60);
   }
   const v = b.view || {};
+  keys(v, 'view', 'view');
   if (!isLonLat(v.center) || !Array.isArray(v.size_km) || v.size_km.length !== 2 || !v.size_km.every((n) => n > 0)) {
     err('view needs center: [lon, lat] and size_km: [width, height]');
     return { battle: null, errors, warnings };
@@ -160,6 +165,7 @@ export function compileBattle(b, { terrain = null } = {}) {
   // Sides.
   const sides = (b.sides || []).map((s, i) => {
     const where = `sides[${i}]`;
+    keys(s, 'side', where);
     if (!s.id || !ID.test(s.id)) err(`${where}: id`);
     if (!s.name) err(`${where}: name`);
     if (!INKS.includes(s.ink)) err(`${where}: ink must be one of ${INKS.join(', ')}`);
@@ -170,9 +176,15 @@ export function compileBattle(b, { terrain = null } = {}) {
 
   // Terrain: the hillshade (tools/terrain.mjs) and features drawn from period maps.
   const T = b.terrain || {};
-  for (const k of Object.keys(T)) if (!['relief', 'ground', 'features'].includes(k)) err(`terrain: unknown key ${k}${k === 'dem' ? ' (terrain.dem is now terrain.relief: README, "Terrain")' : ''}`);
+  keys(T, 'terrain', 'terrain', { dem: 'terrain.dem is now terrain.relief: README, "Terrain"' });
+  if (T.relief) {
+    keys(T.relief, 'relief', 'terrain.relief');
+    (T.relief.exclude || []).forEach((x, i) => keys(x, 'exclude', `terrain.relief.exclude[${i}] (${x.name})`));
+    (T.relief.landforms || []).forEach((l, i) => keys(l, 'landform', `terrain.relief.landforms[${i}] (${l.name || l.kind})`));
+  }
   const features = (T.features || []).map((f, i) => {
     const where = `terrain.features[${i}] (${f.name || f.kind})`;
+    keys(f, 'feature', where);
     const shapes = TERRAIN_KINDS[f.kind];
     if (!shapes) { err(`${where}: kind must be one of ${Object.keys(TERRAIN_KINDS).join(', ')}`); return null; }
     if (!f.source) warn(`${where}: no source`);
@@ -200,16 +212,26 @@ export function compileBattle(b, { terrain = null } = {}) {
 
   // The ground: what most of the field was, and the areas that differ.
   const G = T.ground || {};
+  keys(G, 'ground', 'terrain.ground');
+  keys(G.default, 'groundDefault', 'terrain.ground.default');
   const groundKind = (g, where) => { if (!GROUND_KINDS[g?.kind]) { err(`${where}: kind must be one of ${Object.keys(GROUND_KINDS).join(', ')}`); return false; } return true; };
   const ground = { default: null, areas: [] };
   if (G.default && groundKind(G.default, 'terrain.ground.default')) ground.default = { kind: G.default.kind, text: G.default.text || GROUND_KINDS[G.default.kind].text };
   ground.areas = (G.areas || []).map((g, i) => {
     const where = `terrain.ground.areas[${i}] (${g.name || g.kind})`;
+    keys(g, 'area', where);
     if (!groundKind(g, where)) return null;
     if (!g.source) warn(`${where}: no source`);
     const polys = g.polygons || (g.polygon ? [g.polygon] : null);
     if (!polys) { err(`${where}: needs polygon or polygons`); return null; }
-    return { kind: g.kind, name: g.name || '', label: g.label ?? (['woods', 'marsh'].includes(g.kind) ? g.name || '' : ''), text: g.text || GROUND_KINDS[g.kind].text, estimate: !!g.estimate, polygons: polys.map((ring, j) => ring.map((p, k) => place(p, `${where} polygon ${j} point ${k}`))) };
+    const out = { kind: g.kind, name: g.name || '', label: g.label ?? (['woods', 'marsh'].includes(g.kind) ? g.name || '' : ''), text: g.text || GROUND_KINDS[g.kind].text, estimate: !!g.estimate, polygons: polys.map((ring, j) => ring.map((p, k) => place(p, `${where} polygon ${j} point ${k}`))) };
+    if (g.aliases != null) {
+      // Other names the moments use for it; only an area with a label is a place they can name.
+      if (!out.label) err(`${where}: aliases need a label (only woods and marsh are labelled unless label: says so)`);
+      else if (!Array.isArray(g.aliases) || !g.aliases.every((a) => typeof a === 'string' && a.trim())) err(`${where}: aliases must be a list of names`);
+      else out.aliases = g.aliases;
+    }
+    return out;
   }).filter(Boolean);
   for (const [i, l] of (T.relief?.landforms || []).entries()) if (!LANDFORM_KINDS.includes(l.kind)) err(`terrain.relief.landforms[${i}]: kind must be one of ${LANDFORM_KINDS.join(', ')}`);
 
@@ -219,6 +241,7 @@ export function compileBattle(b, { terrain = null } = {}) {
 
   const units = (b.units || []).map((u, i) => {
     const where = `units[${i}] (${u.id})`;
+    keys(u, 'unit', where);
     if (!u.id || !ID.test(u.id)) err(`${where}: id`);
     if (!sideIds.has(u.side)) err(`${where}: side ${u.side} is not one of the sides`);
     const type = UNIT_TYPES[u.type];
@@ -230,9 +253,12 @@ export function compileBattle(b, { terrain = null } = {}) {
     let last = -Infinity;
     const track = u.track.map((p, k) => {
       const w = `${where} track[${k}]`;
+      keys(p, 'unitPoint', w);
       const m = time(p.t, w);
       if (m < last) err(`${w}: out of time order`);
       last = m;
+      // Frontage and depth are not carried on from the point before: one left out falls back to the type's.
+      for (const key of ['frontage_m', 'depth_m']) if (p[key] == null && k && u.track[k - 1][key] != null) warn(`${w}: no ${key}, so it is drawn at the ${u.type}'s default, not the ${u.track[k - 1][key]} m before`);
       if (p.state && !UNIT_STATES.includes(p.state)) err(`${w}: state must be one of ${UNIT_STATES.join(', ')}`);
       const pt = { m, at: place(p.at, w) };
       if (p.facing != null) pt.facing = Number(p.facing);
@@ -250,6 +276,7 @@ export function compileBattle(b, { terrain = null } = {}) {
 
   const people = (b.people || []).map((p, i) => {
     const where = `people[${i}] (${p.id})`;
+    keys(p, 'person', where);
     if (!p.id || !ID.test(p.id)) err(`${where}: id`);
     if (!p.name) err(`${where}: name`);
     if (!sideIds.has(p.side)) err(`${where}: side ${p.side} is not one of the sides`);
@@ -257,6 +284,7 @@ export function compileBattle(b, { terrain = null } = {}) {
     let last = -Infinity;
     const track = p.track.map((q, k) => {
       const w = `${where} track[${k}]`;
+      keys(q, 'personPoint', w);
       const m = time(q.t, w);
       if (m < last) err(`${w}: out of time order`);
       last = m;
@@ -265,6 +293,7 @@ export function compileBattle(b, { terrain = null } = {}) {
     });
     const events = (p.events || []).map((e, k) => {
       const w = `${where} events[${k}]`;
+      keys(e, 'event', w);
       if (!PERSON_EVENTS.includes(e.kind)) err(`${w}: kind must be one of ${PERSON_EVENTS.join(', ')}`);
       const out = { m: time(e.t, w), kind: e.kind, text: e.text || '' };
       if (e.at) out.at = place(e.at, w);
@@ -275,6 +304,8 @@ export function compileBattle(b, { terrain = null } = {}) {
 
   const moments = (b.moments || []).map((mo, i) => {
     const where = `moments[${i}]`;
+    keys(mo, 'moment', where);
+    keys(mo.view, 'view', `${where} view`);
     if (!mo.title || !Array.isArray(mo.body)) err(`${where}: needs title and body (a list of paragraphs)`);
     const out = { m: time(mo.t, where), title: mo.title, body: mo.body || [] };
     if (mo.facts) out.facts = mo.facts;
@@ -285,8 +316,10 @@ export function compileBattle(b, { terrain = null } = {}) {
     return out;
   }).sort((a, z) => a.m - z.m);
   if (!moments.length || moments[0].m > t0) warn('no moment at the start: the panel is empty until the first one');
+  for (let i = 1; i < moments.length; i++) if (moments[i].m === moments[i - 1].m) err(`moments "${moments[i - 1].title}" and "${moments[i].title}" are at the same time: only one would ever be shown`);
 
   if (!Array.isArray(b.sources) || !b.sources.length) warn('no sources');
+  else b.sources.forEach((s, i) => keys(s, 'source', `sources[${i}]`));
 
   // The weather: haze over the day, the sun through the cloud, the wind, fires. The light
   // itself follows the sun, from the date and the place.
@@ -294,7 +327,9 @@ export function compileBattle(b, { terrain = null } = {}) {
   if (b.weather) {
     const W = b.weather, where = 'weather';
     weather = { text: W.text || '', source: W.source || '' };
-    for (const k of Object.keys(W)) if (!['text', 'source', 'haze', 'sun', 'wind', 'fires'].includes(k)) err(`${where}: unknown key ${k}${k === 'light' ? ' (the light now follows the sun, from the date and the place; give utc_offset if times are not local mean time: README, "battle.yaml")' : ''}`);
+    keys(W, 'weather', where, { light: 'the light now follows the sun, from the date and the place; give utc_offset if times are not local mean time: README, "battle.yaml"' });
+    for (const part of ['haze', 'sun']) (W[part] || []).forEach((h, i) => keys(h, 'weatherPoint', `${where}.${part}[${i}]`));
+    keys(W.wind, 'wind', `${where}.wind`);
     const anyTime = (t, w) => { if (!isTime(t)) { err(`${w}: time ${JSON.stringify(t)} is not "YYYY-MM-DDTHH:MM"`); return t0; } return minutes(t, day); };
     if (W.haze) weather.haze = W.haze.map((h, i) => {
       if (!(h.amount >= 0 && h.amount <= 1)) err(`${where}.haze[${i}]: amount from 0 (clear) to 1 (thick)`);
@@ -310,6 +345,7 @@ export function compileBattle(b, { terrain = null } = {}) {
     }
     weather.fires = (W.fires || []).map((f, i) => {
       const w = `${where}.fires[${i}]`;
+      keys(f, 'fire', w);
       if (!f.name || !f.from) err(`${w}: needs name, at, from`);
       return { name: f.name, at: place(f.at, w), radius: f.radius_m || 100, from: time(f.from, w), until: f.until ? time(f.until, w) : null, text: f.text || '' };
     });

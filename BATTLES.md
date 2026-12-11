@@ -93,4 +93,8 @@ For dragging the dial, following someone, or timing frames, import
 Keep what was measured or fetched to draw a battle in its `research/`
 folder: the OpenStreetMap way IDs a road follows, the points a period map was
 fitted on and how far off it was, the scripts that did it. Downloads stay
-out of git (a script fetches them again); notes and scripts go in.
+out of git (a script fetches them again); notes and scripts go in. When
+`battle.yaml` is made by a script (units laid out in metres, outlines traced
+from the elevation), the script and what it reads go in `research/` from the
+first commit, and the battle's README says how to run it, so a fix is made
+there and not lost the next time the script runs.

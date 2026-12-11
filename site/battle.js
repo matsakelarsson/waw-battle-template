@@ -177,6 +177,7 @@ $('dial').addEventListener('keydown', () => { if (playing) setPlaying(false); })
 // Following someone.
 function follow(id, { now = false } = {}) {
   followed = battle.people.some((p) => p.id === id) ? id : null;
+  if (id && !followed) console.warn(`follow: nobody with the id ${id} in this battle`);   // a stale link, or a check driving the wrong battle
   renderPeople(battle, followed, (next) => { follow(next); writeHash(); });
   renderEvents(battle, followed, m);
   if (followed) {

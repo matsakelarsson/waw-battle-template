@@ -105,7 +105,7 @@ people:
       - { t: 1700-06-01T09:00, at: [12.132, 51.266] }
       - { t: 1700-06-01T10:30, with: n-foot }
     events:
-      - { t: 1700-06-01T11:10, kind: wounded, text: Hit by a musket ball, he stays in the saddle. }
+      - { t: 1700-06-01T11:10, kind: wounded, text: "Hit by a musket ball: he stays in the saddle." }
   - id: south-general
     name: The southern general
     role: commands the southern army

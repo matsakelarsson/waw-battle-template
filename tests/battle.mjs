@@ -1,4 +1,7 @@
-// node --test tests/*.mjs: no build, no browser.
+// node --test tests/*.mjs: no build, no browser. These run in every battle
+// (tools/sync.mjs copies them), on its own battle.yaml: assert of it only
+// what holds for any battle; anything about the sample battle uses a small
+// battle written in the test.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
@@ -75,9 +78,47 @@ test('a bad battle gives errors that say where', () => {
   bad.people = [{ id: 'p', name: 'P', side: 'a', track: [{ t: '1700-01-01T09:00', with: 'nobody' }] }];
   bad.colour = 1;
   const { errors } = compileBattle(bad);
-  for (const want of ['unknown top-level key colour', 'side c is not one of the sides', 'type must be one of', 'out of time order', 'outside the battle', 'with nobody is not one of the units']) {
+  for (const want of ['battle.yaml: unknown key colour', 'side c is not one of the sides', 'type must be one of', 'out of time order', 'outside the battle', 'with nobody is not one of the units']) {
     assert.ok(errors.some((e) => e.includes(want)), `expected an error with "${want}" in ${JSON.stringify(errors)}`);
   }
+});
+
+test('a key where it does nothing, and two moments at one time, are errors', () => {
+  const b = {
+    id: 'x', name: 'X', start: '1700-01-01T09:00', end: '1700-01-01T10:00', view: { center: [0, 0], size_km: [2, 2] },
+    sides: [{ id: 'a', name: 'A', ink: 'blue' }, { id: 'b', name: 'B', ink: 'red' }],
+    terrain: { ground: { areas: [{ kind: 'heath', name: 'Down', aliases: ['the down'], polygon: [[0, 0], [0.001, 0], [0, 0.001]] }] } },
+    units: [{ id: 'u', side: 'a', type: 'infantry', label: false, track: [{ t: '1700-01-01T09:00', at: [0, 0], frontage: 100 }] }],
+    moments: [{ t: '1700-01-01T09:00', title: 'One', body: ['x'] }, { t: '1700-01-01T09:00', title: 'Two', body: ['y'] }], sources: [{ title: 's' }],
+  };
+  const { errors } = compileBattle(b);
+  for (const want of ['units[0] (u): unknown key label', 'track[0]: unknown key frontage', 'aliases need a label', 'moments "One" and "Two" are at the same time']) {
+    assert.ok(errors.some((e) => e.includes(want)), `expected an error with "${want}" in ${JSON.stringify(errors)}`);
+  }
+});
+
+test('a labelled ground area is named in the moments by its aliases too', () => {
+  const b = {
+    id: 'x', name: 'X', start: '1700-01-01T09:00', end: '1700-01-01T10:00', view: { center: [0, 0], size_km: [2, 2] },
+    sides: [{ id: 'a', name: 'A', ink: 'blue' }, { id: 'b', name: 'B', ink: 'red' }],
+    terrain: { ground: { areas: [{ kind: 'sand', name: 'Long beach', label: 'Long beach', aliases: ['the strand'], polygon: [[0, 0], [0.001, 0], [0, 0.001]] }] } },
+    moments: [{ t: '1700-01-01T09:00', title: 'T', body: ['They land on the strand.'] }], sources: [{ title: 's' }],
+  };
+  const { battle, errors } = compileBattle(b);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(battle.moments[0].links[0].map(([from, to]) => 'They land on the strand.'.slice(from, to)), ['the strand']);
+});
+
+test('a track point without the frontage of the one before warns that it falls back to the default', () => {
+  const b = {
+    id: 'x', name: 'X', start: '1700-01-01T09:00', end: '1700-01-01T10:00', view: { center: [0, 0], size_km: [2, 2] },
+    sides: [{ id: 'a', name: 'A', ink: 'blue' }, { id: 'b', name: 'B', ink: 'red' }],
+    units: [{ id: 'u', side: 'a', type: 'infantry', track: [{ t: '1700-01-01T09:00', at: [0, 0], frontage_m: 300, depth_m: 12 }, { t: '1700-01-01T09:30', at: [0, 0], depth_m: 12 }] }],
+    moments: [{ t: '1700-01-01T09:00', title: 'T', body: ['x'] }], sources: [{ title: 's' }],
+  };
+  const { errors, warnings } = compileBattle(b);
+  assert.deepEqual(errors, []);
+  assert.deepEqual(warnings, ["units[0] (u) track[1]: no frontage_m, so it is drawn at the infantry's default, not the 300 m before"]);
 });
 
 test('the weather compiles: haze, sun, fires; bad values are errors', async () => {

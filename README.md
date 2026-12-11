@@ -50,7 +50,7 @@ node tools/probe.mjs --phone '#/t/10:00' shot.png   # a screenshot in a headless
 | `tools/compile.mjs` | Checks `battle.yaml` and compiles it to `dist/data/battle.json` |
 | `tools/terrain.mjs` | The estimated relief (Copernicus GLO-30, smoothed, plus landforms) → `terrain/hillshade.png` and `terrain/terrain.json` |
 | `tools/sync.mjs` | Copies the template's code into one battle repository, or `--all` of them (then tests and builds each); `--check` fails when a battle differs from the template, and `--check --staged` (what a battle commit holds) runs before every battle commit (`.githooks/pre-commit`) |
-| `tools/probe.mjs` | Drives the built site in a headless browser with real input: screenshots at deep links (`--phone`, `--dark`, `--at lon,lat,km`), or a library for scripted checks with `?debug`'s `window.battleDebug` (camera, frame times) |
+| `tools/probe.mjs` | Drives the built site in a headless browser with real input: screenshots at deep links (`--phone`, `--dark`, `--at lon,lat,km`), or a library for scripted checks with `?debug`'s `window.battleDebug` (camera, frame times), mouse, wheel, keys and touch (`touch`, `pinch`); console warnings count as errors |
 | `research/` | In a battle repository: what was measured or fetched to draw it (way IDs, the points a period map was fitted on, scripts), so a later check starts from it |
 | `.github/workflows/pages.yml` | Tests, builds and deploys to GitHub Pages on every push to `main` |
 
@@ -58,6 +58,8 @@ node tools/probe.mjs --phone '#/t/10:00' shot.png   # a screenshot in a headless
 
 Words follow World at War's glossary. Times are local clock times,
 `"YYYY-MM-DDTHH:MM"`, all between `start` and `end`; places are `[lon, lat]`.
+The build rejects a key not listed below (`site/lists.js`, `KEYS`), so a
+misspelt one, or one where it does nothing, does not go unnoticed.
 A year before 1 has a minus sign and no year 0, as in World at War:
 `"-490-09-12T06:00"` is 12 September 490 BCE. Dates before 15 October 1582
 are Julian, as historians give them, later ones Gregorian.
@@ -71,7 +73,9 @@ are Julian, as historians give them, later ones Gregorian.
 - `terrain`: `relief` (below, "Terrain"); `ground`: a `default` `{ kind,
   text, source }` for most of the field and `areas` that differ, each `{ kind,
   name, polygon, text, source, estimate, why }` (kinds: `site/lists.js`,
-  `GROUND_KINDS`; `text` says what the going was like); `features`, each with
+  `GROUND_KINDS`; `text` says what the going was like). Woods and marsh are
+  named on the map; another area only with a `label` (the text to show), and
+  then the moments can name it, by its label or its `aliases`; `features`, each with
   `kind`, `name`, `source`, and by kind a `polygon` (or `polygons`), a `line`
   (or `lines`, with an optional `width_m`), or a point `at` (kinds and their
   shapes: `TERRAIN_KINDS`). A town is drawn from `block`s (one polygon per
@@ -84,7 +88,9 @@ are Julian, as historians give them, later ones Gregorian.
   pointing uphill, as on road maps: one to 9 %, two to 13 %, three steeper;
   run `tools/terrain.mjs` again for a battle made before this. Draw a road
   with enough points to follow its bends: a few straight segments read as a
-  modern ruler line. `aliases` lists other names the moments use for a
+  modern ruler line (roads, tracks, streams, rivers and ditches are drawn
+  through their points as smooth curves; `smooth: false` keeps one
+  straight). `aliases` lists other names the moments use for a
   feature (`["No. 4"]` for "Redoubt No. 4"; "the castle"): see `moments`;
   `named: false` draws it without its name (tap it for the name).
 - `units`: `id`, `side`, `name`, `short` (a label for when zoomed out;
@@ -93,7 +99,9 @@ are Julian, as historians give them, later ones Gregorian.
   id), and a `track` of timed points: `{ t, at, facing, frontage_m, depth_m,
   state, strength, note }`. `facing` is degrees clockwise from north; without
   it a unit faces the way it moves. A `state` (`formed`, `moving`, `engaged`,
-  `routed`, `destroyed`, `gone`) lasts until a later point changes it; a unit
+  `routed`, `destroyed`, `gone`) lasts until a later point changes it, but
+  `frontage_m` and `depth_m` hold only at their point (one left out is the
+  type's default); a unit
   is not drawn from a `gone` point on (it marched off the field or went aboard
   ship). Between points a unit moves in a straight line at an even pace, so
   add points where it turned or stood still.
@@ -137,7 +145,7 @@ are Julian, as historians give them, later ones Gregorian.
   where it stands, less through haze.
   Gun smoke needs no data: it rises wherever a unit that fires is `engaged`,
   in battles from 1300 on (guns came to European battle in the 14th century).
-- `notes`, `sources`: `[{ title, url }]`.
+- `notes`: paragraphs; `sources`: `[{ title, url }]`.
 
 `npm run build` stops on errors (a unit on an unknown side, a track out of
 time order, a time outside the battle) and warns of points far outside the

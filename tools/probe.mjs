@@ -95,6 +95,20 @@ export async function openPage({ phone = false } = {}) {
         for (let i = 1; i <= steps; i++) { await page.mouse('mouseMoved', x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps); await sleep(ms); }
         await page.mouse('mouseReleased', x1, y1);
       },
+      /**
+       * Fingers on a touch screen (--phone): `type` is touchStart, touchMove or
+       * touchEnd, and `points` are [x, y, id], the id telling fingers apart. A
+       * touchStart or touchMove lists every finger down; a touchEnd lists only
+       * the fingers that lift.
+       */
+      async touch(type, points) { for (const [x, y] of points) at(x, y); await send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y, id]) => ({ x, y, id })) }); },
+      /** Two fingers round (x, y), from `from` px apart to `to` apart, side by side; `lift` false keeps both down. */
+      async pinch(x, y, from, to, { steps = 10, ms = 16, lift = true } = {}) {
+        const pair = (d) => [[x - d / 2, y, 0], [x + d / 2, y, 1]];
+        await page.touch('touchStart', pair(from));
+        for (let i = 1; i <= steps; i++) { await page.touch('touchMove', pair(from + ((to - from) * i) / steps)); await sleep(ms); }
+        if (lift) await page.touch('touchEnd', pair(to));
+      },
       /** A wheel or two-finger trackpad turn; deltaY < 0 zooms in on the map. */
       async wheel(x, y, deltaX, deltaY, modifiers = 0) { at(x, y); await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX, deltaY, modifiers }); },
       async key(key, code = key, keyCode = 0) {

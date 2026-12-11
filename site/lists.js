@@ -75,8 +75,37 @@ export const GROUND_KINDS = {
 /** Elevation landforms added to the smoothed base (tools/terrain.mjs). */
 export const LANDFORM_KINDS = ['hill', 'ridge', 'valley', 'bank'];
 
-/** The keys a battle.yaml may have at the top. */
-export const TOP_KEYS = ['id', 'name', 'war', 'step', 'start', 'end', 'utc_offset', 'view', 'sides', 'terrain', 'units', 'people', 'moments', 'weather', 'notes', 'sources'];
+/**
+ * The keys each part of a battle.yaml may have (README, "battle.yaml"). The
+ * build rejects any other, so a misspelt key, or one put where it does
+ * nothing (aliases on a unit), is not silently ignored. `source` and `why`
+ * are for the reader of battle.yaml; `estimate` also marks an area or the
+ * relief as estimated in the key and a tapped area's panel.
+ */
+export const KEYS = {
+  top: ['id', 'name', 'war', 'step', 'start', 'end', 'utc_offset', 'view', 'sides', 'terrain', 'units', 'people', 'moments', 'weather', 'notes', 'sources'],
+  view: ['center', 'size_km'],
+  side: ['id', 'name', 'ink', 'polities'],
+  terrain: ['relief', 'ground', 'features'],
+  relief: ['base_smoothing_m', 'exaggeration', 'contour_interval_m', 'exclude', 'landforms'],
+  exclude: ['name', 'polygon', 'line', 'width_m', 'source', 'why'],
+  landform: ['kind', 'name', 'at', 'line', 'height_m', 'depth_m', 'width_m', 'radius_m', 'source', 'estimate', 'why'],
+  ground: ['default', 'areas'],
+  groundDefault: ['kind', 'text', 'source', 'estimate', 'why'],
+  area: ['kind', 'name', 'label', 'aliases', 'polygon', 'polygons', 'text', 'source', 'estimate', 'why'],
+  feature: ['kind', 'name', 'at', 'line', 'lines', 'polygon', 'polygons', 'width_m', 'smooth', 'text', 'named', 'aliases', 'settlement', 'from', 'until', 'source', 'estimate', 'why'],
+  unit: ['id', 'side', 'name', 'short', 'named', 'type', 'echelon', 'strength', 'commander', 'track'],
+  unitPoint: ['t', 'at', 'facing', 'frontage_m', 'depth_m', 'state', 'strength', 'note'],
+  person: ['id', 'name', 'role', 'side', 'commander', 'track', 'events'],
+  personPoint: ['t', 'at', 'with'],
+  event: ['t', 'kind', 'text', 'at'],
+  moment: ['t', 'title', 'body', 'facts', 'view'],
+  weather: ['text', 'source', 'haze', 'sun', 'wind', 'fires'],
+  weatherPoint: ['t', 'amount'],
+  wind: ['from', 'kmh'],
+  fire: ['name', 'at', 'radius_m', 'from', 'until', 'text'],
+  source: ['title', 'url'],
+};
 
 /** World at War, whose shared files the site loads and to which it links back. */
 export const WAW = 'https://matsakelarsson.github.io/world-at-war/';
