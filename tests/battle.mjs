@@ -3,9 +3,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import YAML from 'yaml';
-import { clock, lerpAngle, minutes, parseClock, pathUntil, projection, trackAt } from '../site/battle-time.js';
+import { clock, dayNumber, isTime, lerpAngle, minutes, parseClock, pathUntil, projection, trackAt } from '../site/battle-time.js';
 import { compileBattle, gazetteer, gradeMarks, mentions } from '../tools/compile.mjs';
-import { momentAt } from '../site/panel.js';
+import { dateText, momentAt } from '../site/panel.js';
 
 test('battle time counts minutes from midnight of the first day, and past it', () => {
   assert.equal(minutes('1632-11-16T11:05', '1632-11-16'), 665);
@@ -16,6 +16,18 @@ test('battle time counts minutes from midnight of the first day, and past it', (
   assert.equal(parseClock('11:05'), 665);
   assert.equal(parseClock('01:00+1'), 1500);
   assert.equal(parseClock('25:00'), null);
+});
+
+test('dates before year 1 count as historians count them, Julian before 1582', () => {
+  assert.equal(dayNumber('2000-01-01'), 2451545);
+  assert.equal(dayNumber('-4713-01-01'), 0);                                   // Julian day 0
+  assert.equal(dayNumber('1582-10-15') - dayNumber('1582-10-04'), 1);         // the Gregorian reform
+  assert.equal(dayNumber('1-01-01') - dayNumber('-1-12-31'), 1);              // no year 0
+  assert.equal(minutes('-490-09-13T01:00', '-490-09-12'), 1500);
+  assert.ok(isTime('-490-09-12T06:00') && !isTime('0-01-01T00:00') && !isTime('-0-01-01T00:00') && !isTime('-490-13-01T00:00'));
+  assert.ok(!isTime('1815-02-30T10:00') && !isTime('1582-10-10T10:00') && isTime('1600-02-29T10:00') && !isTime('1700-02-29T10:00') && isTime('1500-02-29T10:00') && isTime('-489-02-29T10:00'));   // -489 is 489 BCE, a Julian leap year
+  assert.equal(dateText('-490-09-12'), '12 September 490 BCE');
+  assert.equal(dateText('1815-06-18'), '18 June 1815');
 });
 
 test('the flat projection goes there and back', () => {
@@ -105,6 +117,9 @@ test('the sun rises and sets where and when it did', async () => {
   assert.equal(sunGlow(battle, 12 * 60).amount, 0);
   battle.weather.sun = [{ m: 0, amount: 0 }];
   assert.equal(sunGlow(battle, 20 * 60 + 10).amount, 0);
+  // Marathon, 490 BCE, Julian: five centuries of the Julian year's drift put the autumn equinox on 29 September.
+  const noon = (day) => Math.max(...Array.from({ length: 240 }, (_, i) => sunAt(day, [23.98, 38.12], 600 + i).alt));
+  assert.ok(Math.abs(noon('-490-09-29') - (90 - 38.12)) < 0.25 && noon('-490-09-25') - (90 - 38.12) > 1.2);
   // Lützen, 16 November 1632, by a clock an hour ahead of Greenwich: sunrise about 7:32, not 7:21.
   const lu = [12.15, 51.25], up = (m, utc) => Math.abs(sunAt('1632-11-16', lu, m, utc).alt + 0.83) < 0.3;
   assert.ok(up(7 * 60 + 21) && up(7 * 60 + 32, 1) && !up(7 * 60 + 21, 1));

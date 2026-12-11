@@ -5,7 +5,7 @@
 // that fires is engaged; the light follows the height of the sun, worked out
 // from the date and place; the weather (battle.yaml "weather") gives haze over
 // the day, how much cloud let the sun through, the wind if it is known, and fires.
-import { trackAt } from './battle-time.js';
+import { dayNumber, trackAt } from './battle-time.js';
 
 const FIRING = { infantry: 1, musketeers: 1, pike: 0.4, dragoons: 0.7, cavalry: 0.25, artillery: 2.4, ship: 2, armour: 1 };
 const STEP = 2;          // minutes between puffs
@@ -278,9 +278,7 @@ export function lightAt(battle, m) {
  * good to a few minutes of time.
  */
 export function sunAt(day, [lon, lat], m, utc = lon / 15) {
-  const [Y, M, D] = day.split('-').map(Number), r = Math.PI / 180;
-  const a = Math.floor((14 - M) / 12), y = Y + 4800 - a, mo = M + 12 * a - 3;   // Gregorian day number
-  const jd = D + Math.floor((153 * mo + 2) / 5) + 365 * y + Math.floor(y / 4) - Math.floor(y / 100) + Math.floor(y / 400) - 32045 - 0.5 + (m / 60 - utc) / 24;
+  const r = Math.PI / 180, jd = dayNumber(day) - 0.5 + (m / 60 - utc) / 24;
   const T = (jd - 2451545) / 36525, om = (125.04 - 1934.136 * T) * r;
   const L0 = 280.46646 + T * (36000.76983 + T * 0.0003032), Ma = (357.52911 + T * (35999.05029 - 0.0001537 * T)) * r;
   const C = Math.sin(Ma) * (1.914602 - T * (0.004817 + 0.000014 * T)) + Math.sin(2 * Ma) * (0.019993 - 0.000101 * T) + Math.sin(3 * Ma) * 0.000289;

@@ -50,6 +50,9 @@ function tile(kind, fill, mark) {
   } else if (kind === 'pond') {
     g.globalAlpha = 0.45;
     for (let y = 6; y < SIZE; y += 12) for (let x = (y % 24 ? 8 : 0); x < SIZE; x += 16) { g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 3, y - 2, x + 6, y); g.stroke(); }
+  } else if (kind === 'sand') {
+    g.globalAlpha = 0.5;
+    for (let k = 0; k < 70; k++) g.fillRect(rnd() * SIZE, rnd() * SIZE, 1, 1);
   } else if (kind === 'vineyard') {
     g.globalAlpha = 0.6;
     for (let x = 3; x < SIZE; x += 6) for (let y = 3; y < SIZE; y += 6) { g.beginPath(); g.arc(x, y, 0.9, 0, Math.PI * 2); g.fill(); }

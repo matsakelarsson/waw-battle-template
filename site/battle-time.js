@@ -18,17 +18,42 @@ export function projection([lon0, lat0]) {
   };
 }
 
-const TIME = /^(\d{4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)$/;
+// A year before 1 has a minus sign and is counted as historians count it, with
+// no year 0, as in World at War: "-490-09-12" is 12 September 490 BCE. Dates
+// before 15 October 1582 are Julian, as historians give them; later ones are
+// Gregorian.
+const DAY = /^(-?)(\d{1,4})-(\d{2})-(\d{2})$/;
+const TIME = /^(-?\d{1,4}-\d{2}-\d{2})T([01]\d|2[0-3]):([0-5]\d)$/;
 
-/** Whether a value is a battle time ("1632-11-16T11:00"). */
-export const isTime = (t) => typeof t === 'string' && TIME.test(t);
+/** A date's year (counted with a 0: 490 BCE is -489), month and day, and whether it is Gregorian; null if no such day was. */
+function dateOf(day) {
+  const d = DAY.exec(day);
+  if (!d || Number(d[2]) === 0) return null;
+  const Y = d[1] ? 1 - Number(d[2]) : Number(d[2]), M = Number(d[3]), D = Number(d[4]);
+  const gregorian = Y > 1582 || (Y === 1582 && (M > 10 || (M === 10 && D >= 15)));
+  const leap = Y % 4 === 0 && (!gregorian || Y % 100 !== 0 || Y % 400 === 0);
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][M - 1];
+  if (!days || D < 1 || D > days || (Y === 1582 && M === 10 && D > 4 && D < 15)) return null;   // 5–14 October 1582 never were
+  return { Y, M, D, gregorian };
+}
+
+/** Whether a value is a battle time ("1632-11-16T11:00", "-490-09-12T06:00"). */
+export const isTime = (t) => typeof t === 'string' && TIME.test(t) && dateOf(t.split('T')[0]) !== null;
+
+/** The Julian day number of a date ("YYYY-MM-DD", as above): days counted on through every calendar. */
+export function dayNumber(day) {
+  const d = dateOf(day);
+  if (!d) throw new Error(`not a date: ${day}`);
+  const a = Math.floor((14 - d.M) / 12), y = d.Y + 4800 - a, mo = d.M + 12 * a - 3;
+  const n = d.D + Math.floor((153 * mo + 2) / 5) + 365 * y + Math.floor(y / 4);
+  return d.gregorian ? n - Math.floor(y / 100) + Math.floor(y / 400) - 32045 : n - 32083;
+}
 
 /** Minutes from midnight at the start of `day` ("YYYY-MM-DD") to the time `t`. */
 export function minutes(t, day) {
   const m = TIME.exec(t);
   if (!m) throw new Error(`not a battle time: ${t}`);
-  const days = Math.round((Date.parse(`${m[1]}T00:00Z`) - Date.parse(`${day}T00:00Z`)) / 86400000);
-  return days * 1440 + Number(m[2]) * 60 + Number(m[3]);
+  return (dayNumber(m[1]) - dayNumber(day)) * 1440 + Number(m[2]) * 60 + Number(m[3]);
 }
 
 /** A number of minutes as a clock time, "11:05"; on a later day with "+1", "+2"… */

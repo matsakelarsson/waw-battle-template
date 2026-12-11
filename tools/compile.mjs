@@ -125,7 +125,7 @@ export function compileBattle(b, { terrain = null } = {}) {
   if (!b.id || !ID.test(b.id)) err('id: lower-case letters, digits and hyphens');
   if (!b.name) err('name is missing');
   if (!isTime(b.start) || !isTime(b.end)) { err('start and end must be battle times, "YYYY-MM-DDTHH:MM"'); return { battle: null, errors, warnings }; }
-  const day = b.start.slice(0, 10);
+  const day = b.start.split('T')[0];
   const t0 = minutes(b.start, day), t1 = minutes(b.end, day);
   if (t1 <= t0) err('end must come after start');
   const time = (t, where) => {

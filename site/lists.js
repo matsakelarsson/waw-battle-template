@@ -69,6 +69,7 @@ export const GROUND_KINDS = {
   woods: { name: 'Woods', text: 'Woodland: no room for formed troops.' },
   vineyard: { name: 'Vineyard', text: 'Vines on stakes: an obstacle to formed troops.' },
   pond: { name: 'Pond', text: 'Standing water: impassable.' },
+  sand: { name: 'Sand', text: 'Beach and dunes: loose, tiring going; ships could be drawn up on it.' },
 };
 
 /** Elevation landforms added to the smoothed base (tools/terrain.mjs). */

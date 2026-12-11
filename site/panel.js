@@ -8,7 +8,9 @@ import { GROUND_KINDS } from './lists.js';
 
 export const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const $ = (id) => document.getElementById(id);
-const dateText = (day) => new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${day}T00:00Z`));
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** "18 June 1815"; a date before year 1 as "12 September 490 BCE". */
+export const dateText = (day) => { const [, bce, y, mo, d] = /^(-?)(\d+)-(\d+)-(\d+)$/.exec(day); return `${Number(d)} ${MONTHS[mo - 1]} ${Number(y)}${bce ? ' BCE' : ''}`; };
 
 /** The moment told at minute `m`: the last at or before it. */
 export function momentAt(moments, m) {

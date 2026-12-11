@@ -57,6 +57,9 @@ node tools/probe.mjs --phone '#/t/10:00' shot.png   # a screenshot in a headless
 
 Words follow World at War's glossary. Times are local clock times,
 `"YYYY-MM-DDTHH:MM"`, all between `start` and `end`; places are `[lon, lat]`.
+A year before 1 has a minus sign and no year 0, as in World at War:
+`"-490-09-12T06:00"` is 12 September 490 BCE. Dates before 15 October 1582
+are Julian, as historians give them, later ones Gregorian.
 
 - `id`, `name`; `war` and `step`: the World at War war id and the step number
   (from 1) the battle opens from; `start`, `end`.
