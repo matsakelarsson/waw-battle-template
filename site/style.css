@@ -88,7 +88,7 @@ header#top .iconbtn { box-shadow: none; }
 .dialbox { position: relative; flex: 1; min-width: 0; max-width: 620px; margin: 0 auto; }
 .dialwrap { width: 100%; }
 #dial { display: block; width: 100%; touch-action: none; cursor: ew-resize; }
-.clock { position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); font: 600 1.25rem var(--display); font-variant-numeric: tabular-nums; pointer-events: none; }
+.clock { position: absolute; left: 50%; bottom: 2px; transform: translateX(-50%); font: 600 1.25rem var(--display); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 .speed { flex: none; display: flex; flex-direction: column; font-size: 0.75rem; color: var(--muted); }
 .speed select { padding: 4px 6px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); font-size: 0.85rem; }
 
@@ -140,6 +140,7 @@ footer#footer { padding: 14px 20px; font-size: 0.8rem; color: var(--muted); bord
   .mapwrap { height: 62dvh; flex: none; }
   .embed .mapwrap { height: 58dvh; }
   .speed span { display: none; }
+  .clock.days { font-size: 1.05rem; }   /* "15:25, 3 July" fits beside the dial */
   .panel { overflow: visible; }
 }
 @media (forced-colors: active) { .chip[aria-pressed="true"] { outline: 2px solid; } }

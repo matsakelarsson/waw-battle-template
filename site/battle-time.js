@@ -49,6 +49,18 @@ export function dayNumber(day) {
   return d.gregorian ? n - Math.floor(y / 100) + Math.floor(y / 400) - 32045 : n - 32083;
 }
 
+/** The date `n` days after `day` ("YYYY-MM-DD", as above): Julian before 15 October 1582, Gregorian from then. */
+export function dayAfter(day, n) {
+  // Richards's inverse of the day number; Julian day 2299161 is 15 October 1582.
+  const j = dayNumber(day) + n, greg = j >= 2299161;
+  const b = greg ? Math.floor((4 * (j + 32044) + 3) / 146097) : 0;
+  const c = greg ? j + 32044 - Math.floor((146097 * b) / 4) : j + 32082;
+  const d = Math.floor((4 * c + 3) / 1461), e = c - Math.floor((1461 * d) / 4), m = Math.floor((5 * e + 2) / 153);
+  const D = e - Math.floor((153 * m + 2) / 5) + 1, M = m + 3 - 12 * Math.floor(m / 10), Y = 100 * b + d - 4800 + Math.floor(m / 10);
+  const pad = (v) => String(v).padStart(2, '0');
+  return `${Y > 0 ? Y : `-${1 - Y}`}-${pad(M)}-${pad(D)}`;
+}
+
 /** Minutes from midnight at the start of `day` ("YYYY-MM-DD") to the time `t`. */
 export function minutes(t, day) {
   const m = TIME.exec(t);

@@ -1,7 +1,7 @@
 // A battle site: the battlefield at any minute of the battle, moved through
 // with World at War's dial (shared/v1/dial.js), which turns smoothly here
-// rather than snapping. Addresses: #/t/HH:MM opens at a time, #/follow/<id>
-// follows someone; both may be given (#/t/12:30/follow/pappenheim).
+// rather than snapping. Addresses: #/t/HH:MM opens at a time (#/t/HH:MM+1 on the
+// second day), #/follow/<id> follows someone; both may be given (#/t/12:30/follow/pappenheim).
 // ?embed=1 drops the header (World at War shows the site in an overlay);
 // ?theme=light|dark sets the theme; ?debug exposes window.battleDebug for
 // tools/probe.mjs (aim the camera at a place, time the frames).
@@ -11,7 +11,7 @@ import { Camera, TerrainLayer, drawPlaceMark, drawTerrainLabels, mapColors, scal
 import { drawUnitLabels, drawUnits, placeUnits, unitAt } from './units.js';
 import { airWords, drawAir, drawFlames, drawHaze, drawSmoke } from './sky.js';
 import { drawPeople, personAt, personAtScreen } from './people.js';
-import { groundPop, momentAt, renderEvents, renderLegend, renderMoment, renderNotes, renderPeople, unitPop } from './panel.js';
+import { dateText, dayOf, groundPop, manyDays, momentAt, renderEvents, renderLegend, renderMoment, renderNotes, renderPeople, unitPop, whenText } from './panel.js';
 import { clearGroundCache } from './ground.js';
 
 // The shared files come from World at War; with ?localshared on a local
@@ -118,7 +118,9 @@ const dial = new Dial($('dial'), {
     const major = [label / 2, label].find((n) => n >= minor && Number.isInteger(n / minor));
     return { minor, major, label };
   },
-  format: (v) => clock(v),
+  // In a battle of more than one day the ticks give the time of day, and midnight the date
+  // (setTime gives a screen reader the whole of it).
+  format: (v) => { if (!manyDays(battle)) return clock(v); const { day, inDay } = dayOf(battle, v); return Math.floor(inDay + 1e-6) === 0 ? dateText(day, false) : clock(inDay); },
   onTurn: (v, { scrub }) => { setTime(v); if (!scrub) settled(); },
 });
 dial.setRange(battle.start, battle.end);
@@ -126,7 +128,9 @@ dial.setBars(battle.moments.map((mo, i) => ({ a: mo.m, b: (battle.moments[i + 1]
 
 function setTime(v) {
   m = Math.max(battle.start, Math.min(battle.end, v));
-  $('clock').textContent = clock(m);
+  $('clock').textContent = whenText(battle, m);
+  // The dial speaks its tick label; with more than one day that lacks the date.
+  if (manyDays(battle)) $('dial').setAttribute('aria-valuetext', whenText(battle, m));
   const words = airWords(battle, m);
   $('airWords').textContent = words; $('airWords').hidden = !words;
   const mo = momentAt(battle.moments, m);
@@ -310,6 +314,7 @@ window.addEventListener('hashchange', () => applyHash());
 
 // On GitHub Pages the repository is the first part of the path.
 if (location.hostname.endsWith('.github.io')) $('repoLink').href = `https://github.com/${location.hostname.split('.')[0]}/${location.pathname.split('/')[1]}`;
+$('clock').classList.toggle('days', manyDays(battle));
 renderLegend(battle);
 renderNotes(battle, battle.terrain.hillshade ? 'Copernicus GLO-30 DEM, © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA' : '');
 renderPeople(battle, followed, (next) => { follow(next); writeHash(); });

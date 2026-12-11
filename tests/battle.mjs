@@ -6,9 +6,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import YAML from 'yaml';
-import { clock, dayNumber, isTime, lerpAngle, minutes, parseClock, pathUntil, projection, trackAt } from '../site/battle-time.js';
+import { clock, dayAfter, dayNumber, isTime, lerpAngle, minutes, parseClock, pathUntil, projection, trackAt } from '../site/battle-time.js';
 import { compileBattle, gazetteer, gradeMarks, mentions } from '../tools/compile.mjs';
-import { dateText, momentAt } from '../site/panel.js';
+import { dateText, momentAt, whenText } from '../site/panel.js';
 
 test('battle time counts minutes from midnight of the first day, and past it', () => {
   assert.equal(minutes('1632-11-16T11:05', '1632-11-16'), 665);
@@ -19,6 +19,15 @@ test('battle time counts minutes from midnight of the first day, and past it', (
   assert.equal(parseClock('11:05'), 665);
   assert.equal(parseClock('01:00+1'), 1500);
   assert.equal(parseClock('25:00'), null);
+});
+
+test('a battle of more than one day tells the date with the time', () => {
+  assert.equal(dayAfter('1863-07-01', 2), '1863-07-03');
+  assert.equal(dayAfter('1582-10-04', 1), '1582-10-15');
+  assert.equal(dayAfter('-490-12-31', 1), '-489-01-01');
+  assert.equal(dayAfter('-1-12-31', 1), '1-01-01');
+  assert.equal(whenText({ day: '1863-07-01', end: 3 * 1440 - 240 }, 2 * 1440 + 925), '15:25, 3 July');
+  assert.equal(whenText({ day: '1632-11-16', end: 1020 }, 665), '11:05');
 });
 
 test('dates before year 1 count as historians count them, Julian before 1582', () => {

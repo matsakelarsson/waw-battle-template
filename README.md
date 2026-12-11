@@ -25,10 +25,13 @@ What a battle site shows:
 - **The people**: follow anyone and the map keeps them at its centre and
   lists what happened to them; drag the map to let go.
 - **Time without steps**: World at War's dial, turning smoothly through the
-  battle; drag it, flick it, swipe it, or play the battle.
+  battle; drag it, flick it, swipe it, or play the battle. A battle that runs
+  past midnight gives the date with the time ("15:25, 3 July"), and the dial
+  marks each midnight with the date.
 
-Addresses: `#/t/11:30` opens at a time, `#/follow/<person>` follows someone,
-both together as `#/t/11:30/follow/<person>`; `?theme=light|dark`, and
+Addresses: `#/t/11:30` opens at a time (`#/t/11:30+1` on the battle's second
+day), `#/follow/<person>` follows someone, both together as
+`#/t/11:30/follow/<person>`; `?theme=light|dark`, and
 `?embed=1` (used by the overlay) hides the header and footer.
 
 ## Working on it

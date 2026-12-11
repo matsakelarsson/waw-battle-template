@@ -1,7 +1,7 @@
 // The panel beside the map, laid out as a World at War story: the battle and
 // the time, the moment's title and text, its facts; then the people to follow,
 // with what happened to the one followed, the map key, and the sources.
-import { clock } from './battle-time.js';
+import { clock, dayAfter } from './battle-time.js';
 import { typeSwatch } from './units.js';
 import { groundAt, groundName, groundSwatch, insidePolygons } from './ground.js';
 import { FENCE_SCALE, GROUND_KINDS } from './lists.js';
@@ -11,7 +11,13 @@ export const esc = (v) => String(v ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&am
 const $ = (id) => document.getElementById(id);
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 /** "18 June 1815"; a date before year 1 as "12 September 490 BCE". */
-export const dateText = (day) => { const [, bce, y, mo, d] = /^(-?)(\d+)-(\d+)-(\d+)$/.exec(day); return `${Number(d)} ${MONTHS[mo - 1]} ${Number(y)}${bce ? ' BCE' : ''}`; };
+export const dateText = (day, year = true) => { const [, bce, y, mo, d] = /^(-?)(\d+)-(\d+)-(\d+)$/.exec(day); return `${Number(d)} ${MONTHS[mo - 1]}${year ? ` ${Number(y)}${bce ? ' BCE' : ''}` : ''}`; };
+/** Whether the battle runs past midnight: then times are given with their date. */
+export const manyDays = (battle) => battle.end >= 1440;
+/** The day minute `m` falls on, counted from the battle's first (0), its date, and the minute within it. */
+export const dayOf = (battle, m) => { const n = Math.floor((m + 1e-6) / 1440); return { n, day: dayAfter(battle.day, n), inDay: m - n * 1440 }; };
+/** Minute `m` as a clock time; in a battle of more than one day with its date, "15:25, 3 July". */
+export const whenText = (battle, m) => { if (!manyDays(battle)) return clock(m); const { day, inDay } = dayOf(battle, m); return `${clock(inDay)}, ${dateText(day, false)}`; };
 
 /** The moment told at minute `m`: the last at or before it. */
 export function momentAt(moments, m) {
@@ -21,7 +27,8 @@ export function momentAt(moments, m) {
 }
 
 export function renderMoment(battle, mo) {
-  $('eyebrow').innerHTML = `<b>${esc(battle.name)}</b> · ${esc(dateText(battle.day))}${mo ? ` · ${esc(clock(mo.m))}` : ''}`;
+  const { day, inDay } = dayOf(battle, mo ? mo.m : battle.start);
+  $('eyebrow').innerHTML = `<b>${esc(battle.name)}</b> · ${esc(dateText(day))}${mo ? ` · ${esc(clock(inDay))}` : ''}`;
   $('momentTitle').textContent = mo ? mo.title : battle.name;
   // The places named in the text are links: they put the place at the map's centre.
   // A line may break on either side of a button, so the text touching it, such as
@@ -56,7 +63,7 @@ export function renderEvents(battle, followed, m) {
   list.hidden = !p;
   if (!p) { list.innerHTML = ''; return; }
   const head = `<li class="who"><b>${esc(p.name)}</b>${p.role ? ` · ${esc(p.role)}` : ''}</li>`;
-  list.innerHTML = head + (p.events.length ? p.events.map((e) => `<li class="${e.m <= m ? 'past' : 'later'}"><button type="button" data-m="${e.m}" class="evt"><time>${esc(clock(e.m))}</time> ${esc(e.text || e.kind)}</button></li>`).join('') : '<li class="later">Nothing recorded happened to them.</li>');
+  list.innerHTML = head + (p.events.length ? p.events.map((e) => `<li class="${e.m <= m ? 'past' : 'later'}"><button type="button" data-m="${e.m}" class="evt"><time>${esc(whenText(battle, e.m))}</time> ${esc(e.text || e.kind)}</button></li>`).join('') : '<li class="later">Nothing recorded happened to them.</li>');
 }
 
 export function renderLegend(battle) {
