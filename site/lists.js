@@ -51,7 +51,7 @@ export const TERRAIN_KINDS = {
   hill: ['label', 'line'], windmill: ['point'], church: ['point', 'area'], castle: ['point', 'area'], monument: ['point'], gate: ['point'],
 };
 
-/** A fence (rail or board) is drawn, labelled and tapped only when the map is closer in than this, in pixels per metre: a field's many fences would hide the ground further out. */
+/** A fence (rail or board) is drawn and labelled only when the map is closer in than this, in pixels per metre: a field's many fences would hide the ground further out. */
 export const FENCE_SCALE = 0.2;
 
 /**
@@ -84,7 +84,7 @@ export const LANDFORM_KINDS = ['hill', 'ridge', 'valley', 'bank'];
  * build rejects any other, so a misspelt key, or one put where it does
  * nothing (aliases on a unit), is not silently ignored. `source` and `why`
  * are for the reader of battle.yaml; `estimate` also marks an area or the
- * relief as estimated in the key and a tapped area's panel.
+ * relief as estimated in the key.
  */
 export const KEYS = {
   top: ['id', 'name', 'war', 'step', 'start', 'end', 'utc_offset', 'view', 'sides', 'terrain', 'units', 'people', 'moments', 'weather', 'notes', 'sources'],

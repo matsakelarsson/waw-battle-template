@@ -11,7 +11,7 @@ import { Camera, TerrainLayer, drawPlaceMark, drawTerrainLabels, mapColors, scal
 import { drawUnitLabels, drawUnits, placeUnits, unitAt } from './units.js';
 import { airWords, drawAir, drawFlames, drawHaze, drawSmoke } from './sky.js';
 import { drawPeople, personAt, personAtScreen } from './people.js';
-import { dateText, dayOf, groundPop, manyDays, momentAt, renderEvents, renderLegend, renderMoment, renderNotes, renderPeople, unitPop, whenText } from './panel.js';
+import { dateText, dayOf, manyDays, momentAt, renderEvents, renderLegend, renderMoment, renderNotes, renderPeople, unitPop, whenText } from './panel.js';
 import { clearGroundCache } from './ground.js';
 
 // The shared files come from World at War; with ?localshared on a local
@@ -243,20 +243,17 @@ body.addEventListener('pointerout', (e) => { const b = e.target.closest('.placel
 // Dragging the map lets go of the person followed.
 cam.onUnlock = () => { follow(null); writeHash(); };
 
-// The map: tap a unit for its pop-up, tap a person to follow them, tap the
-// ground to see what it was.
+// The map: tap a unit for its pop-up, tap a person to follow them; a tap on
+// the ground closes the pop-up.
 const pop = $('pop');
 function closePop() { if (!pop.hidden) { pop.hidden = true; focus = null; } }
 cam.onTap = (pt) => {
   const person = personAtScreen(placedPeople, pt);
   if (person) { follow(person.p.id === followed ? null : person.p.id); writeHash(); return; }
   const u = unitAt(placedUnits, pt);
-  let html;
-  if (u) { focus = u.u.id; html = unitPop(battle, u); } else {
-    focus = null;
-    html = groundPop(battle, cam.toWorld(pt), m, 12 / cam.scale, cam.scale);
-    if (!html) { closePop(); draw(); return; }
-  }
+  if (!u) { closePop(); draw(); return; }
+  focus = u.u.id;
+  const html = unitPop(battle, u);
   pop.innerHTML = `${html}<button type="button" class="popclose" aria-label="Close">×</button>`;
   pop.hidden = false;
   const r = canvas.getBoundingClientRect(), pw = pop.offsetWidth, ph = pop.offsetHeight;

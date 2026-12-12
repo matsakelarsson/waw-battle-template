@@ -435,7 +435,7 @@ export function drawTerrainLabels(ctx, cam, terrain, m, col, which, taken = [], 
     if (told !== (which === 'mentioned') || !f.name || !visible(f) || done.has(f.name)) continue;
     if (f.kind === 'fence' && cam.scale <= FENCE_SCALE) continue;
     if (!told) {
-      // Inside towns only the town's name; the rest show when tapped.
+      // Inside towns only the town's name.
       if (HIDDEN_LABELS.has(f.kind) || f.named === false) continue;
       const place = f.kind === 'town' || f.kind === 'village';
       if ((which === 'places') !== place) continue;

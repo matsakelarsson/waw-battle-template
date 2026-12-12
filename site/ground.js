@@ -167,12 +167,6 @@ export function insidePolygons([x, y], polygons) {
   return c;
 }
 
-/** What the ground is at a point (metres): the topmost area there, else the default. */
-export function groundAt(ground, pt) {
-  for (let i = ground.areas.length - 1; i >= 0; i--) if (insidePolygons(pt, ground.areas[i].polygons)) return ground.areas[i];
-  return ground.default;
-}
-
 /** A key swatch for a ground kind: a small canvas tile as a data URL. */
 export function groundSwatch(kind, el) {
   const cs = getComputedStyle(el);
