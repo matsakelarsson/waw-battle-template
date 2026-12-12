@@ -4,11 +4,11 @@
 // terrain under the units: the ground cover (site/ground.js), the relief as
 // estimated for the battle (tools/terrain.mjs), then the period features:
 // woods, waters, roads, and towns drawn block by block within their walls.
-import { drawGround } from './ground.js';
+import { drawGround, lod, polygonsBox } from './ground.js';
 import { FENCE_SCALE } from './lists.js';
 import { drawHouses } from './town.js';
 
-const MIN_SCALE = 0.02, MAX_SCALE = 3;   // px per metre: about 50 km to 300 m across a phone
+const MIN_SCALE = 0.02, MAX_SCALE = 3;   // px per metre: about 50 km to 300 m across a phone; a wider battle may zoom out further (Camera.fits)
 
 /** The colours the map draws in, from the tokens (shared tokens.css and style.css). */
 export function mapColors(el) {
@@ -27,6 +27,7 @@ export class Camera {
   constructor(canvas, onMove) {
     this.canvas = canvas; this.onMove = onMove;
     this.cx = 0; this.cy = 0; this.scale = 0.1; this.w = 1; this.h = 1;
+    this.minScale = MIN_SCALE; this.fit = null;
     this.byHand = false;   // the reader moved the map: stop framing moments for them
     this.anim = 0;
     this.listen();
@@ -36,12 +37,15 @@ export class Camera {
     this.w = Math.max(1, r.width); this.h = Math.max(1, r.height);
     this.canvas.width = Math.round(this.w * dpr); this.canvas.height = Math.round(this.h * dpr);
     this.canvas.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0);
+    if (this.fit) this.minScale = Math.min(MIN_SCALE, Math.min(this.w / this.fit[0], this.h / this.fit[1]) * 0.7);
   }
+  /** Let the map zoom out until a box of `size` metres ([w, h]), the battle's view, fills about 70 % of it. */
+  fits(size) { this.fit = size; this.resize(); }
   toScreen([x, y]) { return [this.w / 2 + (x - this.cx) * this.scale, this.h / 2 - (y - this.cy) * this.scale]; }
   toWorld([sx, sy]) { return [this.cx + (sx - this.w / 2) / this.scale, this.cy - (sy - this.h / 2) / this.scale]; }
   /** The camera that shows a box of `size` metres ([w, h]) round `center`. */
   framing(center, [w, h]) {
-    return { cx: center[0], cy: center[1], scale: clamp(Math.min(this.w / w, this.h / h) * 0.94, MIN_SCALE, MAX_SCALE) };
+    return { cx: center[0], cy: center[1], scale: clamp(Math.min(this.w / w, this.h / h) * 0.94, this.minScale, MAX_SCALE) };
   }
   /** Move to a camera, gliding there unless `now` (or the reader prefers less motion). */
   go({ cx, cy, scale }, now = false) {
@@ -86,7 +90,7 @@ export class Camera {
     if (this.toward) this.release();   // still gliding to someone: zooming by hand lets go
     if (this.lock) { sx = this.w / 2; sy = this.h / 2; } else cancelAnimationFrame(this.anim);   // following: zoom round them
     const before = this.toWorld([sx, sy]);
-    this.scale = clamp(this.scale * factor, MIN_SCALE, MAX_SCALE);
+    this.scale = clamp(this.scale * factor, this.minScale, MAX_SCALE);
     const after = this.toWorld([sx, sy]);
     this.cx += before[0] - after[0]; this.cy += before[1] - after[1];
     this.byHand = true; this.onMove();
@@ -120,7 +124,7 @@ export class Camera {
       const from = [p.x, p.y];
       p.x = e.offsetX; p.y = e.offsetY;
       if (pts.size === 2 && pinch) {
-        this.scale = clamp(pinch.scale * spread() / pinch.d, MIN_SCALE, MAX_SCALE);
+        this.scale = clamp(pinch.scale * spread() / pinch.d, this.minScale, MAX_SCALE);
         if (!this.lock) this.pin(pinch.at, mid());   // following: zoom round them
         moved += 10; this.byHand = true; this.onMove(); return;
       }
@@ -233,19 +237,44 @@ function scratch(w, h) {
   return scratchCtx;
 }
 
+// The box round a feature's shapes (or a contour line), once: what is off the picture, or
+// smaller than a pixel on it, is not drawn.
+const boxes = new WeakMap();
+const boxOf = (f) => { let b = boxes.get(f); if (!b) { b = polygonsBox(f.polygons || f.lines || [f]); boxes.set(f, b); } return b; };
+function onPicture(cam, f, tiny = 0) {
+  const [x0, y0, x1, y1] = boxOf(f), [sx0, sy0] = cam.toScreen([x0, y1]), [sx1, sy1] = cam.toScreen([x1, y0]);
+  return !(sx1 < 0 || sy1 < 0 || sx0 > cam.w || sy0 > cam.h) && (sx1 - sx0 >= tiny || sy1 - sy0 >= tiny);
+}
+
+// The hillshade halved, and halved again, once: drawn small it is copied from the nearest size,
+// not shrunk from the whole picture every time.
+const halves = new WeakMap();
+function hillshadeAt(img, w) {
+  let list = halves.get(img);
+  if (!list) {
+    list = [img];
+    for (let k = img; k.width > 600;) { const c = document.createElement('canvas'); c.width = Math.ceil(k.width / 2); c.height = Math.ceil(k.height / 2); const g = c.getContext('2d'); g.imageSmoothingQuality = 'high'; g.drawImage(k, 0, 0, c.width, c.height); list.push(c); k = c; }
+    halves.set(img, list);
+  }
+  let best = list[0];
+  for (const c of list) if (c.width >= w) best = c;
+  return best;
+}
+
 /** Draw the terrain for the camera: hillshade, contours, period features and their names. */
 export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
   ctx.fillStyle = col.land; ctx.fillRect(0, 0, cam.w, cam.h);
   drawGround(ctx, cam, terrain.ground, col, el);
   const T = (p) => cam.toScreen(p);
   const visible = (f) => f.from == null || f.from <= m ? (f.until == null || m < f.until) : false;
-  const path = (pts, close) => { ctx.beginPath(); pts.forEach((p, i) => { const [x, y] = T(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); if (close) ctx.closePath(); };
+  const tol = 0.5 / cam.scale;   // half a pixel, in metres
+  const path = (pts, close) => { ctx.beginPath(); lod(pts, tol).forEach((p, i) => { const [x, y] = T(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); if (close) ctx.closePath(); };
   const areas = (kind, fill, stroke, lw = 1) => {
     for (const f of terrain.features) {
-      if (f.kind !== kind || !f.polygons || !visible(f)) continue;
+      if (f.kind !== kind || !f.polygons || !visible(f) || !onPicture(cam, f, 0.8)) continue;
       // All the rings as one shape, filled even-odd: a ring inside another is a hole (an island in a river).
       ctx.beginPath();
-      for (const ring of f.polygons) { ring.forEach((p, i) => { const [x, y] = T(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); }
+      for (const ring of f.polygons) { lod(ring, tol).forEach((p, i) => { const [x, y] = T(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }); ctx.closePath(); }
       if (fill) { ctx.fillStyle = fill; ctx.fill('evenodd'); }
       if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.stroke(); }
     }
@@ -254,7 +283,7 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
   areas('water', col.water, col.river, 1);
   areas('marsh', col.water, null);
   // Marsh: short strokes like reeds over its fill.
-  for (const f of terrain.features) if (f.kind === 'marsh' && visible(f)) for (const ring of f.polygons) {
+  for (const f of terrain.features) if (f.kind === 'marsh' && visible(f) && onPicture(cam, f, 2)) for (const ring of f.polygons) {
     ctx.save(); path(ring, true); ctx.clip();
     const xs = ring.map((p) => T(p)), x0 = Math.min(...xs.map((p) => p[0])), x1 = Math.max(...xs.map((p) => p[0])), y0 = Math.min(...xs.map((p) => p[1])), y1 = Math.max(...xs.map((p) => p[1]));
     ctx.strokeStyle = col.marsh; ctx.lineWidth = 1; ctx.beginPath();
@@ -266,7 +295,7 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
     const [x0, y1] = T(terrain.hillshade.sw), [x1, y0] = T(terrain.hillshade.ne);
     ctx.globalAlpha = col.dark ? 0.55 : 0.85;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(hillshadeImage, x0, y0, x1 - x0, y1 - y0);
+    ctx.drawImage(hillshadeAt(hillshadeImage, (x1 - x0) * (ctx.getTransform().a || 1)), x0, y0, x1 - x0, y1 - y0);
     ctx.globalAlpha = 1;
   }
   if (terrain.hillshade?.contours) {
@@ -276,7 +305,7 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
       const index = Math.round(c.elev / step) % 5 === 0;
       if (!index && cam.scale < 0.06) continue;
       ctx.lineWidth = index ? 1.1 : 0.6; ctx.globalAlpha = index ? 0.85 : 0.6;
-      for (const l of c.lines) { path(l, false); ctx.stroke(); }
+      for (const l of c.lines) { if (!onPicture(cam, l, 1)) continue; path(l, false); ctx.stroke(); }
     }
     ctx.globalAlpha = 1;
   }
@@ -324,35 +353,52 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
   }
   // Lines: streams and rivers, ditches, hedges, fences (once close enough to tell them apart) and earthworks, then roads on top.
   const lines = (f, width, color, dash = []) => {
-    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
-    for (const l of f.lines) { path(l, false); ctx.stroke(); }
-    ctx.setLineDash([]);
+    const thin = width < 2.5 && !dash.length;   // plain joins for thin solid lines: round ones cost much more and look the same
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash); ctx.lineCap = thin ? 'butt' : 'round'; ctx.lineJoin = thin ? 'bevel' : 'round';
+    // All of a feature's lines as one path, stroked once.
+    ctx.beginPath();
+    for (const l of f.lines) lod(l, tol).forEach((p, i) => { const [x, y] = T(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.stroke();
+    ctx.setLineDash([]); ctx.lineCap = 'round'; ctx.lineJoin = 'round';   // as the names' halos expect
   };
   const px = (metres, min) => Math.max(min, metres * cam.scale);
   for (const f of terrain.features) {
-    if (!visible(f) || !f.lines) continue;
+    if (!visible(f) || !f.lines || !onPicture(cam, f)) continue;
     if (f.kind === 'river') lines(f, px(f.width || 25, 2.5), col.river);
-    else if (f.kind === 'stream') lines(f, px(f.width || 4, 1.4), col.river);
+    else if (f.kind === 'stream') lines(f, px(f.width || 4, cam.scale < 0.03 ? 0.7 : 1.4), col.river);   // thinner on a map of many kilometres
     else if (f.kind === 'ditch') lines(f, px(f.width || 3, 1.2), col.river, [4, 2]);
     else if (f.kind === 'hedge') lines(f, px(f.width || 3, 1.5), col.woodsEdge, [1.5, 2.5]);
     else if (f.kind === 'fence' && cam.scale > FENCE_SCALE) lines(f, px(f.width || 1, 0.8), col.roadEdge, [3, 2]);
     else if (f.kind === 'earthwork') { lines(f, px(f.width || 8, 2.5), col.building); lines(f, px(f.width || 8, 2.5) * 0.4, col.land); }
   }
-  const roads = terrain.features.filter((f) => visible(f) && f.lines && (f.kind === 'road' || f.kind === 'track'));
-  const roadWidth = (f) => px(f.width || (f.kind === 'road' ? 12 : 5), f.kind === 'road' ? 2.6 : 1.4);
-  for (const f of roads) {
-    const w = roadWidth(f);
-    if (f.kind === 'road') lines(f, w + 2, col.roadEdge);
-    lines(f, w, col.road, f.kind === 'track' ? [5, 3] : []);
+  const roads = terrain.features.filter((f) => visible(f) && f.lines && (f.kind === 'road' || f.kind === 'track') && onPicture(cam, f));
+  const far = cam.scale < 0.03;   // a map of many kilometres: roads thinner, and no chevrons
+  const roadWidth = (f) => px(f.width || (f.kind === 'road' ? 12 : 5), f.kind === 'road' ? (far ? 1.4 : 2.6) : (far ? 0.8 : 1.4));
+  // Roads of one width in one path: the edges of them all, then the roads on top (so they join cleanly).
+  const byWidth = new Map();
+  for (const f of roads) { const k = `${f.kind}|${roadWidth(f)}`; if (!byWidth.has(k)) byWidth.set(k, []); byWidth.get(k).push(f); }
+  const strokeAll = (fs, width, color, dash = []) => {
+    // Far out, plain joins: round ones cost much more, and at a pixel or two look the same.
+    ctx.strokeStyle = color; ctx.lineWidth = width; ctx.setLineDash(dash); ctx.lineCap = far ? 'butt' : 'round'; ctx.lineJoin = far ? 'bevel' : 'round';
+    ctx.beginPath();
+    for (const f of fs) for (const l of f.lines) lod(l, tol).forEach((p, i) => { const [x, y] = T(p); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
+    ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  };
+  for (const [k, fs] of byWidth) { const [kind, w] = k.split('|'); if (kind === 'road') strokeAll(fs, +w + (far ? 1 : 2), col.roadEdge); }
+  for (const [k, fs] of byWidth) { const [kind, w] = k.split('|'); strokeAll(fs, +w, col.road, kind === 'track' ? [5, 3] : []); }
+  // Railways as on a map of the time: a dark line broken by light dashes.
+  for (const f of terrain.features) if (f.kind === 'railway' && f.lines && visible(f)) {
+    const w = px(f.width || 5, far ? 1.6 : 2.4);
+    lines(f, w, col.ink); lines(f, w * 0.5, col.road, [w * 2.5, w * 2.5]);
   }
   // The relief over the roads as over the ground round them: a road darkens
   // where it runs down into a slope's shadow and lightens where it climbs into
   // the light. The hillshade is drawn again, only where the roads are.
-  if (roads.length && terrain.hillshade && hillshadeImage?.complete && hillshadeImage.naturalWidth) {
+  if (roads.length && !far && terrain.hillshade && hillshadeImage?.complete && hillshadeImage.naturalWidth) {
     const o = scratch(ctx.canvas.width, ctx.canvas.height);
     o.setTransform(1, 0, 0, 1, 0, 0); o.clearRect(0, 0, o.canvas.width, o.canvas.height); o.setTransform(ctx.getTransform());
     o.strokeStyle = '#000'; o.lineCap = 'round'; o.lineJoin = 'round';
-    for (const f of roads) { o.lineWidth = roadWidth(f); for (const l of f.lines) { o.beginPath(); l.forEach((p, i) => { const [x, y] = T(p); i ? o.lineTo(x, y) : o.moveTo(x, y); }); o.stroke(); } }
+    for (const f of roads) { o.lineWidth = roadWidth(f); for (const l of f.lines) { o.beginPath(); lod(l, tol).forEach((p, i) => { const [x, y] = T(p); i ? o.lineTo(x, y) : o.moveTo(x, y); }); o.stroke(); } }
     const [x0, y1] = T(terrain.hillshade.sw), [x1, y0] = T(terrain.hillshade.ne);
     o.globalCompositeOperation = 'source-in'; o.globalAlpha = col.dark ? 0.6 : 0.9;
     o.drawImage(hillshadeImage, x0, y0, x1 - x0, y1 - y0);
@@ -364,7 +410,7 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
   // one for 5-9 %, two for 9-13 %, three for steeper (tools/compile.mjs).
   ctx.lineCap = 'round'; ctx.lineJoin = 'round';
   for (const f of roads) {
-    if (!f.grades) continue;
+    if (!f.grades || far) continue;
     const w = roadWidth(f), s = Math.max(5, Math.min(8, w * 1.1)), gap = s * 0.8, lw = Math.max(1.5, Math.min(2.2, w * 0.25));
     let last = null;
     for (const [mx, my, ux, uy, level] of f.grades) {
@@ -386,7 +432,7 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
   }
   // Points: windmills, churches, castles, monuments.
   for (const f of terrain.features) {
-    if (!f.at || !visible(f) || f.kind === 'hill') continue;
+    if (!f.at || !visible(f) || f.kind === 'hill' || f.kind === 'beach' || f.kind === 'sector') continue;
     const [x, y] = T(f.at);
     ctx.strokeStyle = col.ink; ctx.fillStyle = col.ink; ctx.lineWidth = 1.4;
     if (f.kind === 'windmill') {
@@ -399,6 +445,12 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
     } else if (f.kind === 'gate') {
       ctx.fillStyle = col.stone; ctx.fillRect(x - 4.5, y - 4.5, 9, 9); ctx.lineWidth = 1.4; ctx.strokeRect(x - 4.5, y - 4.5, 9, 9);
       ctx.beginPath(); ctx.arc(x, y + 1.5, 2.2, Math.PI, 0); ctx.stroke();
+    } else if (f.kind === 'strongpoint' && cam.scale > 0.012) {
+      // A strongpoint of a coast's defences: a small bunker, a filled square in a ring.
+      ctx.fillRect(x - 2.5, y - 2.5, 5, 5); ctx.lineWidth = 1; ctx.strokeRect(x - 4.5, y - 4.5, 9, 9);
+    } else if (f.kind === 'battery' && cam.scale > 0.008) {
+      // A battery of guns: a ring round a dot, with a barrel pointing out.
+      ctx.beginPath(); ctx.arc(x, y, 5, 0, Math.PI * 2); ctx.stroke(); ctx.beginPath(); ctx.arc(x, y, 2, 0, Math.PI * 2); ctx.fill();
     } else if (f.kind === 'monument') {
       ctx.beginPath(); ctx.moveTo(x - 3, y + 4); ctx.lineTo(x - 1.5, y - 6); ctx.lineTo(x + 1.5, y - 6); ctx.lineTo(x + 3, y + 4); ctx.closePath(); ctx.fill();
     }
@@ -439,25 +491,28 @@ export function drawTerrainLabels(ctx, cam, terrain, m, col, which, taken = [], 
       if (HIDDEN_LABELS.has(f.kind) || f.named === false) continue;
       const place = f.kind === 'town' || f.kind === 'village';
       if ((which === 'places') !== place) continue;
-      const big = f.kind === 'town' || f.kind === 'hill' || f.kind === 'river';
-      if (!big && cam.scale < 0.12 && f.kind !== 'village') continue;
+      const big = f.kind === 'town' || f.kind === 'hill' || f.kind === 'river' || f.kind === 'beach';
+      if (f.kind === 'sector' && cam.scale < 0.04) continue;   // a beach's sectors once its beach fills the map
+      if (!big && cam.scale < 0.12 && f.kind !== 'village' && f.kind !== 'sector') continue;
+      if (f.kind === 'village' && cam.scale < 0.025) continue;   // on a map of many kilometres, only the towns
     }
     let at;
     if (f.label) at = T(f.label);
     else if (f.at) at = T(f.at);
     else if (f.polygons) { const r = f.polygons[0], s = r.reduce((a, p) => [a[0] + p[0], a[1] + p[1]], [0, 0]); at = T([s[0] / r.length, s[1] / r.length]); }
     else { const l = f.lines[0]; at = T(l[Math.floor(l.length * (f.kind === 'road' ? 0.3 : 0.5))]); }   // a road's name out on the open road, not in a town
-    if (f.at && f.kind !== 'hill') at = [at[0], at[1] + 12];
+    if (f.at && f.kind !== 'hill' && f.kind !== 'beach' && f.kind !== 'sector') at = [at[0], at[1] + 12];
     if (at[0] < -50 || at[0] > cam.w + 50 || at[1] < -20 || at[1] > cam.h + 20) continue;
-    ctx.font = `${f.kind === 'town' ? 600 : 500} ${f.kind === 'town' ? 14 : 12}px ${col.body}`;
+    const size = f.kind === 'beach' ? 16 : f.kind === 'town' ? 14 : f.kind === 'sector' ? 11 : 12, weight = f.kind === 'town' || f.kind === 'beach' ? 600 : 500;
+    ctx.font = `${weight} ${size}px ${col.body}`;
     const tw = ctx.measureText(f.name).width, box = [at[0] - tw / 2 - 2, at[1] - 8, at[0] + tw / 2 + 2, at[1] + 8];
     if (!told && taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
     taken.push(box); done.add(f.name);
-    const italic = f.kind === 'hill' || f.kind === 'stream' || f.kind === 'river' || f.kind === 'woods' || f.kind === 'marsh' || f.kind === 'ditch';
-    ctx.font = `${italic ? 'italic ' : ''}${f.kind === 'town' ? 600 : 500} ${f.kind === 'town' ? 14 : 12}px ${italic ? col.display : col.body}`;
+    const italic = f.kind === 'hill' || f.kind === 'stream' || f.kind === 'river' || f.kind === 'woods' || f.kind === 'marsh' || f.kind === 'ditch' || f.kind === 'beach' || f.kind === 'sector';
+    ctx.font = `${italic ? 'italic ' : ''}${weight} ${size}px ${italic ? col.display : col.body}`;
     ctx.strokeStyle = col.halo; ctx.lineWidth = 3; ctx.strokeText(f.name, at[0], at[1]);
     ctx.fillStyle = f.kind === 'stream' || f.kind === 'river' || f.kind === 'ditch' ? col.river : col.muted;
-    if (f.kind === 'town' || f.kind === 'village' || told) ctx.fillStyle = col.ink;
+    if (f.kind === 'town' || f.kind === 'village' || f.kind === 'beach' || told) ctx.fillStyle = col.ink;
     ctx.fillText(f.name, at[0], at[1]);
   }
 }

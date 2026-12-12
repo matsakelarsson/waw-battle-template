@@ -318,7 +318,7 @@ renderPeople(battle, followed, (next) => { follow(next); writeHash(); });
 const fit = () => { cam.resize(); dial.resize(); draw(); };
 new ResizeObserver(fit).observe($('mapwrap'));
 new ResizeObserver(() => dial.resize()).observe($('dial').parentElement);
-cam.resize(); dial.resize();
+cam.fits(battle.view.size); dial.resize();
 const first = momentAt(battle.moments, battle.start);
 cam.go(first?.view ? cam.framing(first.view.center, first.view.size) : cam.framing([0, 0], battle.view.size), true);
 applyHash({ now: true });

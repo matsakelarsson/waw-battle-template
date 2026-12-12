@@ -168,6 +168,7 @@ relief:
   base_smoothing_m: 350   # keep only the broad lie of the land from today's elevation
   exaggeration: 4         # so that the low rises of a plain read (default 4)
   contour_interval_m: 10  # optional; by default a round interval giving about a dozen levels
+  resolution_m: 15        # optional: metres per pixel of the hillshade (default 15; coarser for a wide field)
   margin: 0.25            # optional: how far the relief reaches past the view, as a share of its size on each side; or [across, up and down]
   elevation:              # optional: a better local model where it reaches, GLO-30 elsewhere
     grid: research/downloads/dtm-5m   # <grid>.json { w, s, e, n, nx, ny } and <grid>.bin (float32, north row first)

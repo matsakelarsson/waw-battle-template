@@ -185,6 +185,11 @@ function glyph(ctx, name, w, d, color) {
   if (name === 'oval') ctx.ellipse(0, 0, (x1 - x0) / 2.6, (y1 - y0) / 2.4, 0, 0, Math.PI * 2);
   if (name === 'wheel') { ctx.moveTo(x0, 0); ctx.lineTo(x1, 0); }
   if (name === 'flag') { ctx.moveTo(x0, y0); ctx.lineTo(x0, y1); }
+  if (name === 'airborne') {   // NATO: foot's cross, and wings beneath for troops landed from the air
+    ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.moveTo(x1, y0); ctx.lineTo(x0, y1);
+    const k = Math.min(x1 - x0, y1 - y0) * 0.28, y = y1 - 0.5;
+    ctx.moveTo(-2 * k, y); ctx.quadraticCurveTo(-k, y - 1.4 * k, 0, y); ctx.quadraticCurveTo(k, y - 1.4 * k, 2 * k, y);
+  }
   ctx.stroke();
   if (name === 'dot') { ctx.beginPath(); ctx.arc(0, 0, Math.min(w, d) / 5, 0, Math.PI * 2); ctx.fill(); }
   if (name === 'wheel') { for (const x of [x0 + 3, x1 - 3]) { ctx.beginPath(); ctx.arc(x, y1 - 1, 1.5, 0, Math.PI * 2); ctx.fill(); } }
@@ -209,7 +214,7 @@ export function typeSwatch(type) {
   const marks = {
     cross: `<path d="M4 3 L22 13 M22 3 L4 13" ${s}/>`, slash: `<path d="M4 13 L22 3" ${s}/>`, 'slash-cross': `<path d="M4 3 L22 13 M22 3 L4 13 M13 3 L13 13" ${s}/>`,
     dot: '<circle cx="13" cy="8" r="2.6" fill="var(--surface)"/>', wheel: `<path d="M4 8 L22 8" ${s}/><circle cx="7" cy="12" r="1.5" fill="var(--surface)"/><circle cx="19" cy="12" r="1.5" fill="var(--surface)"/>`,
-    bridge: `<path d="M4 13 L4 3 L22 3 L22 13 M13 3 L13 13" ${s}/>`, oval: `<ellipse cx="13" cy="8" rx="7" ry="4" ${s}/>`, flag: `<path d="M4 3 L4 13" ${s}/>`,
+    bridge: `<path d="M4 13 L4 3 L22 3 L22 13 M13 3 L13 13" ${s}/>`, oval: `<ellipse cx="13" cy="8" rx="7" ry="4" ${s}/>`, flag: `<path d="M4 3 L4 13" ${s}/>`, airborne: `<path d="M4 3 L22 13 M22 3 L4 13 M8 13 Q10.5 9 13 13 Q15.5 9 18 13" ${s}/>`,
   };
   return `<svg viewBox="0 0 26 16" aria-hidden="true"><rect x="1" y="1" width="24" height="14" fill="var(--ink)"/><path d="M1 1.5 H25" stroke="var(--ink)" stroke-width="2"/>${marks[t.glyph] || ''}</svg>`;
 }

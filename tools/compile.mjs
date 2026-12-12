@@ -6,7 +6,7 @@ import { isTime, minutes, projection } from '../site/battle-time.js';
 import { ECHELONS, GROUND_KINDS, INKS, LANDFORM_KINDS, KEYS, PERSON_EVENTS, TERRAIN_KINDS, UNIT_STATES, UNIT_TYPES } from '../site/lists.js';
 
 /** Chaikin's corner cutting, three times: a smooth curve near the points, through both ends. */
-const SMOOTH = new Set(['road', 'track', 'stream', 'river', 'ditch']);
+const SMOOTH = new Set(['road', 'track', 'railway', 'stream', 'river', 'ditch']);
 function smooth(line) {
   let pts = line;
   for (let k = 0; k < 3 && pts.length > 2; k++) {
@@ -18,7 +18,20 @@ function smooth(line) {
     next.push(pts[pts.length - 1]);
     pts = next;
   }
-  return pts.map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+  return thin(pts, 0.25).map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]);
+}
+/** Douglas–Peucker in metres: the smoothed curve's points that stray less than `tol` from it go (a long, gentle bend needs few). */
+function thin(pts, tol) {
+  if (pts.length < 3) return pts;
+  const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+  const st = [[0, pts.length - 1]];
+  while (st.length) {
+    const [a, b] = st.pop(), [ax, ay] = pts[a], [bx, by] = pts[b], L = Math.hypot(bx - ax, by - ay) || 1;
+    let best = 0, k = -1;
+    for (let i = a + 1; i < b; i++) { const d = Math.abs((bx - ax) * (ay - pts[i][1]) - (ax - pts[i][0]) * (by - ay)) / L; if (d > best) { best = d; k = i; } }
+    if (best > tol) { keep[k] = 1; st.push([a, k], [k, b]); }
+  }
+  return pts.filter((_, i) => keep[i]);
 }
 const isLonLat = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
 const ID = /^[a-z0-9][a-z0-9-]*$/;

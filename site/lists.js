@@ -11,6 +11,7 @@ export const INKS = ['blue', 'red', 'purple', 'orange', 'green', 'teal', 'brown'
  */
 export const UNIT_TYPES = {
   infantry: { kind: 'land', glyph: 'cross', frontage: 150, depth: 40 },
+  airborne: { kind: 'land', glyph: 'airborne', frontage: 150, depth: 60 },
   pike: { kind: 'land', glyph: 'cross', frontage: 100, depth: 50 },
   musketeers: { kind: 'land', glyph: 'cross', frontage: 100, depth: 30 },
   cavalry: { kind: 'land', glyph: 'slash', frontage: 150, depth: 40 },
@@ -22,6 +23,7 @@ export const UNIT_TYPES = {
   headquarters: { kind: 'land', glyph: 'flag', frontage: 40, depth: 40 },
   ship: { kind: 'ship', glyph: 'hull', frontage: 15, depth: 55 },
   galley: { kind: 'ship', glyph: 'hull', frontage: 6, depth: 40 },
+  'landing-craft': { kind: 'ship', glyph: 'hull', frontage: 9, depth: 50 },
   aircraft: { kind: 'air', glyph: 'plane', frontage: 30, depth: 30 },
 };
 
@@ -47,8 +49,8 @@ export const PERSON_EVENTS = ['wounded', 'killed', 'captured', 'command', 'arriv
  */
 export const TERRAIN_KINDS = {
   woods: ['area'], village: ['area'], town: ['area'], building: ['area'], block: ['area'], square: ['area'], fields: ['area'], marsh: ['area'], water: ['area'],
-  road: ['line'], track: ['line'], street: ['line'], ditch: ['line'], stream: ['line'], river: ['line'], wall: ['line'], moat: ['line'], hedge: ['line'], fence: ['line'], earthwork: ['line'],
-  hill: ['label', 'line'], windmill: ['point'], church: ['point', 'area'], castle: ['point', 'area'], monument: ['point'], gate: ['point'],
+  road: ['line'], track: ['line'], railway: ['line'], street: ['line'], ditch: ['line'], stream: ['line'], river: ['line'], wall: ['line'], moat: ['line'], hedge: ['line'], fence: ['line'], earthwork: ['line'],
+  hill: ['label', 'line'], windmill: ['point'], strongpoint: ['point'], battery: ['point'], beach: ['label'], sector: ['label'], church: ['point', 'area'], castle: ['point', 'area'], monument: ['point'], gate: ['point'],
 };
 
 /** A fence (rail or board) is drawn and labelled only when the map is closer in than this, in pixels per metre: a field's many fences would hide the ground further out. */
@@ -73,6 +75,8 @@ export const GROUND_KINDS = {
   vineyard: { name: 'Vineyard', text: 'Vines on stakes: an obstacle to formed troops.' },
   pond: { name: 'Pond', text: 'Standing water: impassable.' },
   sand: { name: 'Sand', text: 'Beach and dunes: loose, tiring going; ships could be drawn up on it.' },
+  bocage: { name: 'Bocage', text: 'Small fields and orchards behind banked hedgerows: every field a little fort; tanks and men got through only by the gates or by cutting a way.' },
+  flooded: { name: 'Flooded meadows', text: 'Low meadows flooded on purpose: shallow water over soft ground, with deep ditches hidden beneath it.' },
   camp: { name: 'Camp', text: 'Tents in rows, with their ropes, horse lines and baggage: no room for formed troops.' },
 };
 
@@ -91,7 +95,7 @@ export const KEYS = {
   view: ['center', 'size_km'],
   side: ['id', 'name', 'ink', 'polities'],
   terrain: ['relief', 'ground', 'features'],
-  relief: ['base_smoothing_m', 'exaggeration', 'contour_interval_m', 'margin', 'elevation', 'exclude', 'landforms'],
+  relief: ['base_smoothing_m', 'exaggeration', 'contour_interval_m', 'margin', 'resolution_m', 'elevation', 'exclude', 'landforms'],
   elevation: ['grid', 'source'],
   exclude: ['name', 'polygon', 'line', 'width_m', 'source', 'why'],
   landform: ['kind', 'name', 'at', 'line', 'height_m', 'depth_m', 'width_m', 'radius_m', 'source', 'estimate', 'why'],

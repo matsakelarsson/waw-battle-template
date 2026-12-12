@@ -4,7 +4,8 @@
 //
 //   node tools/terrain.mjs [--margin 0.25] [--res 15]
 //
-// The margin is terrain.relief.margin if battle.yaml gives one; --margin overrides it.
+// The margin is terrain.relief.margin and the metres per pixel
+// terrain.relief.resolution_m if battle.yaml gives them; --margin and --res override them.
 //
 // Today's ground is not drawn: it has railway embankments, spoil heaps,
 // buildings and roads in it. What is kept of it is only the broad lie of the
@@ -39,10 +40,9 @@ import { contours as d3contours } from 'd3-contour';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const arg = (name, dflt) => { const i = process.argv.indexOf(`--${name}`); return i > 0 ? Number(process.argv[i + 1]) : dflt; };
-const RES = arg('res', 15);           // metres per pixel of the outputs
-
 const battle = YAML.parse(await readFile(join(ROOT, 'battle.yaml'), 'utf8'));
 const R = battle.terrain?.relief;
+const RES = arg('res', R?.resolution_m ?? 15);   // metres per pixel of the outputs
 const MARGIN = arg('margin', R?.margin ?? 0.25);   // of the view's size, on each side: one share, or [across, up and down]
 const [MX, MY] = Array.isArray(MARGIN) ? MARGIN : [MARGIN, MARGIN];
 if (!R || !(R.base_smoothing_m > 0)) {
@@ -65,12 +65,15 @@ await mkdir(cache, { recursive: true });
 const tiles = [];
 for (let lat = Math.floor(bbox[1]); lat <= Math.floor(bbox[3]); lat++) {
   for (let lon = Math.floor(bbox[0]); lon <= Math.floor(bbox[2]); lon++) {
-    const name = tileName(lat, lon), file = join(cache, `${name}.tif`);
+    const name = tileName(lat, lon), file = join(cache, `${name}.tif`), sea = join(cache, `${name}.sea`);
+    // A tile of open sea has no file in the bucket: its ground is sea level.
+    if (existsSync(sea)) { tiles.push({ sea: true, w: lon, s: lat, e: lon + 1, n: lat + 1 }); continue; }
     if (!existsSync(file)) {
       const url = `https://copernicus-dem-30m.s3.amazonaws.com/${name}/${name}.tif`;
       console.log(`downloading ${url}`);
       const res = await fetch(url);
-      if (!res.ok) throw new Error(`${res.status} ${url} (a tile over open sea has no file)`);
+      if (res.status === 403 || res.status === 404) { console.log(`  no tile: open sea`); await writeFile(sea, ''); tiles.push({ sea: true, w: lon, s: lat, e: lon + 1, n: lat + 1 }); continue; }
+      if (!res.ok) throw new Error(`${res.status} ${url}`);
       await pipeline(Readable.fromWeb(res.body), createWriteStream(file));
     }
     const image = await (await fromFile(file)).getImage();
@@ -81,6 +84,7 @@ for (let lat = Math.floor(bbox[1]); lat <= Math.floor(bbox[3]); lat++) {
 
 // Read each tile's part of the area once, then sample the grid bilinearly.
 for (const t of tiles) {
+  if (t.sea) continue;
   const px = (lon) => ((lon - t.w) / (t.e - t.w)) * t.width, py = (lat) => ((t.n - lat) / (t.n - t.s)) * t.height;
   t.x0 = Math.max(0, Math.floor(px(bbox[0])) - 1); t.x1 = Math.min(t.width, Math.ceil(px(bbox[2])) + 2);
   t.y0 = Math.max(0, Math.floor(py(bbox[3])) - 1); t.y1 = Math.min(t.height, Math.ceil(py(bbox[1])) + 2);
@@ -108,8 +112,9 @@ function gridHeight(lon, lat) {
 function height(lon, lat) {
   if (local) { const v = gridHeight(lon, lat); if (Number.isFinite(v)) { fromGrid++; return v; } }
   fromTiles++;
-  const t = tiles.find((q) => q.data && lon >= q.w && lon < q.e && lat > q.s && lat <= q.n);
+  const t = tiles.find((q) => (q.data || q.sea) && lon >= q.w && lon < q.e && lat > q.s && lat <= q.n);
   if (!t) return NaN;
+  if (t.sea) return 0;
   const x = t.px(lon) - t.x0 - 0.5, y = t.py(lat) - t.y0 - 0.5;
   const x0 = Math.max(0, Math.min(t.ww - 2, Math.floor(x))), y0 = Math.max(0, Math.min(t.y1 - t.y0 - 2, Math.floor(y)));
   const fx = Math.min(1, Math.max(0, x - x0)), fy = Math.min(1, Math.max(0, y - y0));
