@@ -89,14 +89,16 @@ export function drawPeople(ctx, people, m, cam, col, ink, unitsById, followed) {
     if (f?.kind === 'wounded' && m - f.m < 30) { ctx.strokeStyle = ink(p.side); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(px, py, r + 4 + ((m * 4) % 4), 0, Math.PI * 2); ctx.stroke(); }
     // Named: the one followed, or close in the first of a row (with how many more), after the row's last ring.
     const named = isF || (cam.scale > 0.4 && k === 0 && !(row && followed && row.includes(followed)));
+    let label = null;
     if (named) {
       const text = !isF && n > 1 ? `${p.name} +${n - 1}` : p.name, tx = x + ((n - 1) / 2) * 17 + r + 4, ty = isF && n > 1 ? py - 16 : py;
       ctx.font = `${isF ? 600 : 500} 12px ${col.body}`; ctx.textAlign = 'left';
       ctx.strokeStyle = col.halo; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeText(text, tx, ty);
       ctx.fillStyle = col.ink; ctx.fillText(text, tx, ty);
+      label = [tx - 2, ty - 8, tx + ctx.measureText(text).width + 2, ty + 8];
     }
     ctx.globalAlpha = 1;
-    out.push({ p, x: px, y: py, r, at: s.at });
+    out.push({ p, x: px, y: py, r, at: s.at, label });   // label: the box of the name beside it, if named
   }
   return out;
 }

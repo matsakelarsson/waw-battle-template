@@ -98,7 +98,8 @@ function drawFrame() {
   if (air) { drawSmoke(ctx, cam, battle, m, col); drawAir(ctx, cam, battle, m, col); }
   drawFlames(ctx, cam, battle, m);
   placedPeople = drawPeople(ctx, battle.people, m, cam, col, ink, unitsById, followed);
-  const taken = placedPeople.map((q) => [q.x - q.r, q.y - q.r, q.x + q.r, q.y + q.r]);
+  // Names of places and units keep clear of people's rings and of their names.
+  const taken = placedPeople.flatMap((q) => [[q.x - q.r, q.y - q.r, q.x + q.r, q.y + q.r], ...(q.label ? [q.label] : [])]);
   // The places the moment names: outlined while picked, and always named.
   if (marked) drawPlaceMark(ctx, cam, battle.terrain, battle.places[marked.i], markAlpha(), col);
   const told = new Set((moment?.places || []).map((i) => battle.places[i].name));
