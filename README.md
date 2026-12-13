@@ -116,7 +116,13 @@ are Julian, as historians give them, later ones Gregorian.
   type's default); a unit
   is not drawn from a `gone` point on (it marched off the field or went aboard
   ship). Between points a unit moves in a straight line at an even pace, so
-  add points where it turned or stood still.
+  add points where it turned or stood still. A ship (any type drawn as a
+  hull) is drawn as she sails: under way she points along her course, whatever
+  `facing` says; she turns through a bend on a circle four of her lengths
+  across the middle, takes four minutes to gather or lose way, and lying to
+  (slower than 10 m a minute) points as `facing` says, turning to her next
+  course at 8° a minute before she goes (`shipTrack` in site/battle-time.js).
+  Give a ship that turns about the points she wears or tacks at.
 - `people`: `id`, `name`, `role`, `side`, `commander` (their id on World
   at War, if they have a commander page there), and a `track` of `{ t, at }` or
   `{ t, with: <unit id> }` (riding with a unit, wherever it goes); `events`:

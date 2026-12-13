@@ -98,6 +98,8 @@ A finding the battle means (a surrender, horse swimming a river) goes in
 stack), not enemies. A unit's size, where its track leaves it out, is the
 one the site draws; aircraft are held to no speed, ships and landing craft to
 700 m/min, and troops aboard a ship or aircraft overhead do not overlap it.
+Ships are checked as drawn: a ship forced round on a circle under half her
+own, or turning more than 135° between two legs under way, is a finding.
 A battle with that file has the check run by the
 pre-commit hook and the Pages workflow; give a new battle one once it is
 clean.

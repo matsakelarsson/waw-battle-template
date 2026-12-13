@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import YAML from 'yaml';
-import { clock, dayAfter, dayNumber, isTime, lerpAngle, minutes, parseClock, pathUntil, projection, trackAt } from '../site/battle-time.js';
+import { SHIP_RADIUS, bearing, clock, dayAfter, dayNumber, isTime, lerpAngle, minutes, parseClock, pathUntil, projection, shipTrack, trackAt } from '../site/battle-time.js';
 import { compileBattle, gazetteer, gradeMarks, mentions } from '../tools/compile.mjs';
 import { dateText, momentAt, whenText } from '../site/panel.js';
 
@@ -65,6 +65,24 @@ test('a track is where its points say, in between, and stays at its end', () => 
   assert.equal(trackAt([{ m: 0, at: [0, 0] }, { m: 1, at: [0, 10] }], 0).facing, 0);
   assert.equal(trackAt([{ m: 0, at: [0, 0] }, { m: 1, at: [10, 0] }], 0).facing, 90);
   assert.deepEqual(pathUntil(pts, 5), [[0, 0], [50, 0]]);
+});
+
+test('a ship sails the way she points, turns through a bend and gathers and loses way', () => {
+  // From rest, 50 m a minute north for 20 minutes, a right angle, 20 minutes east, and lying still.
+  const tr = shipTrack([{ m: 0, at: [0, 0], facing: 0 }, { m: 20, at: [0, 1000] }, { m: 40, at: [1000, 1000] }, { m: 60, at: [1000, 1000], facing: 90 }], 50);
+  const at = (m) => trackAt(tr, m);
+  // Gathering way over the first 4 minutes, then the faster (1/0.9) to be where the track says at 20.
+  assert.deepEqual(at(10).at.map(Math.round), [0, 444]);
+  for (let m = 1; m < 40; m += 0.5) {                                          // the heading is the course, all along
+    const a = at(m).at, b = at(m + 0.25).at;
+    assert.ok(Math.abs(((bearing(a, b) - at(m + 0.125).facing + 540) % 360) - 180) < 4, `at ${m}`);
+  }
+  const bend = [16, 18, 20, 22, 24].map((m) => at(m).facing);
+  assert.ok(bend[0] < 1 && bend[4] > 89 && bend.every((f, i) => !i || f >= bend[i - 1]), bend.join());
+  assert.ok(Math.hypot(...at(20).at.map((v, i) => v - [0, 1000][i])) > SHIP_RADIUS * 50 * 0.3);  // she cuts the corner
+  const speed = (m) => Math.hypot(at(m + 0.5).at[0] - at(m).at[0], at(m + 0.5).at[1] - at(m).at[1]) * 2;
+  assert.ok(speed(0) < 15 && speed(39.5) < 15 && speed(8) > 50, `${speed(0)} ${speed(39.5)} ${speed(8)}`);
+  assert.deepEqual(at(50).at.map(Math.round), [1000, 1000]);
 });
 
 test('the template battle compiles with no errors', async () => {

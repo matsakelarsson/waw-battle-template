@@ -137,3 +137,110 @@ export function pathUntil(points, m) {
   if (now) out.push(now.at);
   return out;
 }
+
+// A ship sails the way she points: under way her heading is her course, and
+// she turns through a bend, not on a corner: on a circle SHIP_RADIUS of her
+// lengths across the middle (a 74 in light airs, or a destroyer at speed,
+// alike), so the faster she goes the faster she comes round. Slower than
+// SHIP_UNDER_WAY she is lying to or drifting, points as her track says, and
+// turns towards her next course at SHIP_TURN (her boats towing her round, or
+// her screws) before she goes.
+export const SHIP_RADIUS = 4;        // ship lengths
+export const SHIP_TURN = 8;          // degrees a minute
+export const SHIP_UNDER_WAY = 10;    // metres a minute
+export const SHIP_WAY = 4;           // minutes she takes to gather way, or to lose it
+
+const angleTo = (a, b) => ((((b - a) % 360) + 540) % 360) - 180;
+
+/**
+ * A ship's track as she is drawn: corners between legs under way rounded into
+ * bends, the heading along the course, and turns in place at SHIP_TURN. Points
+ * as for trackAt ({ m, at, facing?, … }), `length` hers in metres; every point keeps its time and its
+ * other keys (state, note, strength), and points every minute (every half minute in a bend) through each
+ * bend and turn are added between them.
+ */
+export function shipTrack(points, length = 55) {
+  const n = points.length;
+  if (n < 2) return points;
+  const legs = [];
+  for (let k = 0; k < n - 1; k++) {
+    const a = points[k].at, b = points[k + 1].at, dt = points[k + 1].m - points[k].m;
+    const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    legs.push({ dt, v: dt > 0 ? d / dt : 0, c: d > 0.5 ? bearing(a, b) : null });
+  }
+  const under = (k) => k >= 0 && k < n - 1 && legs[k].v >= SHIP_UNDER_WAY;
+  // A leg under way from or to lying still gathers or loses way over SHIP_WAY minutes (at most 0.3 of it), and runs
+  // the rest the faster to keep its times: ra and rb are those parts of it, V its top speed over its mean.
+  for (let k = 0; k < n - 1; k++) {
+    const L = legs[k], r = under(k) && L.dt > 0 ? Math.min(SHIP_WAY / L.dt, 0.3) : 0;
+    L.ra = under(k) && !under(k - 1) ? r : 0; L.rb = under(k) && !under(k + 1) ? r : 0;
+    L.V = 1 / (1 - (L.ra + L.rb) / 2);
+  }
+  /** How far along leg k she is, 0 to 1, a fraction u of its time in. */
+  const along = (k, u) => {
+    const { ra, rb, V } = legs[k];
+    if (u <= 0) return 0; if (u >= 1) return 1;
+    if (u < ra) return (V * u * u) / (2 * ra);
+    if (u <= 1 - rb) return V * (u - ra / 2);
+    const e = 1 - u; return 1 - (V * e * e) / (2 * rb);
+  };
+  // The bend at each point between two legs under way: a circular arc tangent
+  // to both, of radius SHIP_RADIUS lengths, or tighter where a leg is short (it
+  // may take up to 0.45 of each); she runs it from the leg's minute of entry to
+  // its minute of exit, her heading turning evenly.
+  const bends = [];
+  for (let w = 1; w < n - 1; w++) {
+    if (!under(w - 1) || !under(w)) continue;
+    const turn = angleTo(legs[w - 1].c, legs[w].c), th = (Math.abs(turn) * Math.PI) / 180;
+    if (th < 0.02) continue;
+    const vin = legs[w - 1].v * legs[w - 1].V, vout = legs[w].v * legs[w].V, half = Math.tan(th / 2);
+    const L = Math.min(SHIP_RADIUS * length * half, 0.45 * legs[w - 1].v * legs[w - 1].dt, 0.45 * legs[w].v * legs[w].dt);
+    const R = L / half, sg = Math.sign(turn), B = points[w].at, ci = (legs[w - 1].c * Math.PI) / 180;
+    const A = [B[0] - L * Math.sin(ci), B[1] - L * Math.cos(ci)];
+    const O = [A[0] + sg * R * Math.cos(ci), A[1] - sg * R * Math.sin(ci)];
+    bends.push({ from: points[w].m - L / vin, to: points[w].m + L / vout, c: legs[w - 1].c, turn, R, sg, O });
+  }
+  const given = (k) => points[k].facing ?? legs[Math.min(k, n - 2)].c ?? 0;
+  const line = (k, m) => { const a = points[k].at, b = points[k + 1].at, f = legs[k].dt > 0 ? along(k, (m - points[k].m) / legs[k].dt) : 0; return [lerp(a[0], b[0], f), lerp(a[1], b[1], f)]; };
+  const legOf = (m) => { let k = 0; while (k < n - 2 && points[k + 1].m <= m) k++; return k; };
+  /** Where she is and which way she points at minute m (within the track). */
+  const at = (m) => {
+    for (const b of bends) {
+      if (m <= b.from || m >= b.to) continue;
+      const h = b.c + b.turn * ((m - b.from) / (b.to - b.from)), r = (h * Math.PI) / 180;
+      return { at: [b.O[0] - b.sg * b.R * Math.cos(r), b.O[1] + b.sg * b.R * Math.sin(r)], facing: (h + 360) % 360 };
+    }
+    const k = legOf(m), pos = line(k, m);
+    if (under(k)) return { at: pos, facing: legs[k].c };
+    // Lying to: the given facings, turned from the course she came on and to the one she goes on.
+    const f = legs[k].dt > 0 ? (m - points[k].m) / legs[k].dt : 0;
+    let h = lerpAngle(given(k), given(k + 1), f);
+    if (under(k - 1)) { const w = Math.min(Math.abs(angleTo(legs[k - 1].c, given(k))) / SHIP_TURN, legs[k].dt / 2), e = m - points[k].m; if (e < w) h = lerpAngle(legs[k - 1].c, h, e / w); }
+    if (under(k + 1)) { const w = Math.min(Math.abs(angleTo(given(k + 1), legs[k + 1].c)) / SHIP_TURN, legs[k].dt / 2), e = points[k + 1].m - m; if (e < w) h = lerpAngle(legs[k + 1].c, h, e / w); }
+    return { at: pos, facing: h };
+  };
+  const out = [], own = new Set();
+  for (let k = 0; k < n; k++) {
+    out.push({ ...points[k], ...at(points[k].m) }); own.add(out.at(-1));
+    if (k === n - 1) break;
+    const a = points[k].m, z = points[k + 1].m, times = new Set();
+    for (let m = Math.floor(a * 2) / 2 + 0.5; m < z; m += 0.5) if (m % 1 === 0 || bends.some((bd) => m > bd.from && m < bd.to)) times.add(m);
+    for (const bd of bends) for (const m of [bd.from, bd.to]) if (m > a && m < z) times.add(m);   // where a bend begins and ends
+    for (const m of [...times].sort((x, y) => x - y)) {
+      const s = at(m), { note, strength, t, ...rest } = points[k];
+      out.push({ ...rest, m, at: s.at, facing: s.facing });
+    }
+  }
+  // Drop the added points a straight run between their neighbours already gives.
+  const keep = [out[0]];
+  for (let i = 1; i < out.length - 1; i++) {
+    const p = out[i];
+    if (own.has(p)) { keep.push(p); continue; }
+    const a = keep.at(-1), b = out[i + 1], f = (p.m - a.m) / (b.m - a.m);
+    const off = Math.hypot(lerp(a.at[0], b.at[0], f) - p.at[0], lerp(a.at[1], b.at[1], f) - p.at[1]);
+    const turn = Math.abs(angleTo(lerpAngle(a.facing, b.facing, f), p.facing));
+    if (off > 0.5 || turn > 0.5) keep.push(p);
+  }
+  keep.push(out.at(-1));
+  return keep;
+}
