@@ -145,7 +145,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const atIndex = args.indexOf('--at'), at = atIndex >= 0 ? args.splice(atIndex, 2)[1] : null;
   const parts = at?.split(',') ?? [], place = parts.map((p) => (p.trim() === '' ? NaN : Number(p)));
   const badPlace = atIndex >= 0 && (place.length !== 3 || !place.every(Number.isFinite) || place[2] <= 0);
-  if (!args.length || args.length % 2 || badPlace) {
+  // Every flag comes once, before the shots: a second --at would be taken for a shot and written as a file.
+  if (!args.length || args.length % 2 || badPlace || args.some((x) => x.startsWith('--'))) {
     console.error("usage: node tools/probe.mjs [--phone] [--dark] [--at lon,lat,km] '#/t/10:00' out.png ['#/t/11:10' out2.png …]");
     process.exit(2);
   }

@@ -93,7 +93,12 @@ a point yet far off at the next; `--summary` counts them by unit. An event
 it cannot place its person at is an error: the times are being read wrong.
 A finding the battle means (a surrender, horse swimming a river) goes in
 `research/check-allow.txt`, one per line as printed after "allow:", with a
-`#` comment saying why. A battle with that file has the check run by the
+`#` comment saying why. Sides allied on the field go in it as one line,
+`allies: <side> <side> …`: they are checked as friends (their blocks must not
+stack), not enemies. A unit's size, where its track leaves it out, is the
+one the site draws; aircraft are held to no speed, ships and landing craft to
+700 m/min, and troops aboard a ship or aircraft overhead do not overlap it.
+A battle with that file has the check run by the
 pre-commit hook and the Pages workflow; give a new battle one once it is
 clean.
 

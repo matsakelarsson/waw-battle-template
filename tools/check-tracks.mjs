@@ -16,15 +16,22 @@
 // over `frame` ({ w, e, s, n }) of `nx` × `ny` cells, row 0 at the north, a
 // byte per cell, non-zero for water; leave bridges dry. Without it (as in CI,
 // where downloads/ is not checked in) the river is not checked.
+// Sides allied on the field (Wellington's and Blücher's armies, the Ottomans
+// beside the British) go in the allow file as `allies: <side> <side> …`: they
+// are checked as friends, not enemies. A unit's size, when its track leaves
+// it out, is the one the site draws (site/lists.js). Aircraft are not held to
+// a speed, ships and landing craft to 700 m/min; units aboard a ship, and
+// aircraft over anything, are not overlaps, nor aircraft over the enemy close.
 // --summary counts the findings of each kind by unit instead of listing them.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { clock, minutes, projection } from '../site/battle-time.js';
+import { UNIT_TYPES } from '../site/lists.js';
 
-const DEF = { infantry: [100, 10], cavalry: [100, 15], dragoons: [100, 15], artillery: [60, 30] };
-export const LIMITS = { closeM: 120, overlapMin: 10, fastMPerMin: 250, eventM: 120, formedM: 150, stepMin: 2 };
+export const LIMITS = { closeM: 120, overlapMin: 10, fastMPerMin: 250, shipMPerMin: 700, eventM: 120, formedM: 150, stepMin: 2 };
+const kindOf = (type) => UNIT_TYPES[type]?.kind ?? 'land';
 
 /** Reads a wet grid (see the header) into a test of [lon, lat]; null if absent. */
 export function readWet(dir) {
@@ -36,17 +43,21 @@ export function readWet(dir) {
 }
 
 /** Findings [{ kind, key, unit(s), text }] and errors [text] for a parsed battle. */
-export function checkTracks(b, { wet = null, limits = LIMITS } = {}) {
+export function checkTracks(b, { wet = null, limits = LIMITS, allies = [] } = {}) {
   const day = String(b.start).split('T')[0], m = (t) => minutes(String(t), day), hm = clock;
   const P = projection(b.view.center), xy = (ll) => P.toXY(ll), ll = (p) => P.toLonLat(p);
   const findings = [], errors = [];
   const add = (kind, subject, units, text) => findings.push({ kind, key: `${kind} ${subject}`, units, text });
   const tracks = new Map(b.units.map((u) => [u.id, u.track.map((p) => ({ ...p, m: m(p.t), xy: xy(p.at) }))]));
   const types = new Map(b.units.map((u) => [u.id, u.type]));
+  // Each side's camp: allied sides share one.
+  const camp = new Map(b.sides?.map((d) => [d.id, d.id]) ?? []);
+  for (const group of allies) for (const id of group) camp.set(id, group[0]);
+  const sameCamp = (a, c) => (camp.get(a) ?? a) === (camp.get(c) ?? c);
   /** Where a unit is at minute t: centre in metres, facing, frontage, depth, state. */
   const pos = (id, t) => {
     const tr = tracks.get(id); if (!tr || t < tr[0].m) return null; let i = 0; while (i < tr.length - 1 && tr[i + 1].m <= t) i++;
-    const a = tr[i], c = tr[i + 1], d = DEF[types.get(id)] || [100, 15];
+    const a = tr[i], c = tr[i + 1], T = UNIT_TYPES[types.get(id)], d = T ? [T.frontage, T.depth] : [100, 15];
     const fr = (p) => p.frontage_m ?? d[0], dp = (p) => p.depth_m ?? d[1];
     if (!c) return { x: a.xy[0], y: a.xy[1], f: a.facing ?? 0, w: fr(a), h: dp(a), s: a.state };
     const k = (t - a.m) / (c.m - a.m), turn = (((c.facing ?? 0) - (a.facing ?? 0) + 540) % 360) - 180;
@@ -71,12 +82,13 @@ export function checkTracks(b, { wet = null, limits = LIMITS } = {}) {
     const u = b.units[i], v = b.units[j], p = pos(u.id, t), q = pos(v.id, t);
     if (!p || !q || p.s === 'gone' || q.s === 'gone') continue;
     const k = `${u.id} × ${v.id}`;
-    if (u.side !== v.side) {
-      if (u.type === 'artillery' && v.type === 'artillery') continue;
+    const ku = kindOf(u.type), kv = kindOf(v.type);
+    if (!sameCamp(u.side, v.side)) {
+      if ((u.type === 'artillery' && v.type === 'artillery') || ku === 'air' || kv === 'air') continue;
       if ([p.s, q.s].some((s) => s === 'engaged' || s === 'routed' || s === 'destroyed')) continue;
       const d = Math.hypot(p.x - q.x, p.y - q.y);
       if (d < limits.closeM) { const c = close.get(k); if (!c || d < c.d) close.set(k, { d, t, s: `${p.s}/${q.s}`, units: [u.id, v.id] }); }
-    } else if (overlap(p, q)) { const o = over.get(k); if (!o) over.set(k, { from: t, to: t, min: step, units: [u.id, v.id] }); else { o.to = t; o.min += step; } }
+    } else if (ku !== 'air' && ku === kv && overlap(p, q)) { const o = over.get(k); if (!o) over.set(k, { from: t, to: t, min: step, units: [u.id, v.id] }); else { o.to = t; o.min += step; } }
   }
   for (const [k, c] of close) add('close', k, c.units, `enemy units ${Math.round(c.d)} m apart at ${hm(c.t)}, neither engaged (${c.s})`);
   // Passing through each other on the march for a few minutes is allowed: friendly lines did let each other through.
@@ -86,7 +98,8 @@ export function checkTracks(b, { wet = null, limits = LIMITS } = {}) {
     const tr = tracks.get(u.id);
     for (let i = 1; i < tr.length; i++) {
       const a = tr[i - 1], c = tr[i], d = Math.hypot(c.xy[0] - a.xy[0], c.xy[1] - a.xy[1]), dt = c.m - a.m;
-      if (d / Math.max(dt, 0.5) > limits.fastMPerMin) add('fast', `${u.id} ${hm(a.m)}`, [u.id], `${Math.round(d)} m in ${dt} min, ${hm(a.m)} → ${hm(c.m)}`);
+      const kind = kindOf(u.type), limit = kind === 'air' ? Infinity : kind === 'ship' ? limits.shipMPerMin : limits.fastMPerMin;
+      if (d / Math.max(dt, 0.5) > limit) add('fast', `${u.id} ${hm(a.m)}`, [u.id], `${Math.round(d)} m in ${dt} min, ${hm(a.m)} → ${hm(c.m)}`);
       if (a.state === 'formed' && d > limits.formedM) add('formed', `${u.id} ${hm(a.m)}`, [u.id], `formed at ${hm(a.m)}, yet ${Math.round(d)} m off at ${hm(c.m)}`);
     }
     if (wet) {
@@ -114,16 +127,20 @@ export function checkTracks(b, { wet = null, limits = LIMITS } = {}) {
   return { findings, errors };
 }
 
-/** The allowed keys of an allow file: each line up to a `#`, trimmed. */
-export const readAllow = (text) => new Set(text.split('\n').map((l) => l.replace(/#.*/, '').trim()).filter(Boolean));
+const lines = (text) => text.split('\n').map((l) => l.replace(/#.*/, '').trim()).filter(Boolean);
+/** The allowed keys of an allow file: each line up to a `#`, trimmed (not the `allies:` lines). */
+export const readAllow = (text) => new Set(lines(text).filter((l) => !l.startsWith('allies:')));
+/** The allow file's `allies:` lines, each a list of side ids. */
+export const readAllies = (text) => lines(text).filter((l) => l.startsWith('allies:')).map((l) => l.slice(7).trim().split(/\s+/));
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2), summary = args.includes('--summary');
   const file = resolve(args.find((a) => !a.startsWith('--')) ?? 'battle.yaml'), root = dirname(file);
   const b = parse(readFileSync(file, 'utf8'));
   const wet = readWet(join(root, 'research/downloads'));
-  const allowFile = join(root, 'research/check-allow.txt'), allow = existsSync(allowFile) ? readAllow(readFileSync(allowFile, 'utf8')) : new Set();
-  const { findings, errors } = checkTracks(b, { wet });
+  const allowFile = join(root, 'research/check-allow.txt'), allowText = existsSync(allowFile) ? readFileSync(allowFile, 'utf8') : '';
+  const allow = readAllow(allowText);
+  const { findings, errors } = checkTracks(b, { wet, allies: readAllies(allowText) });
   const fresh = findings.filter((f) => !allow.has(f.key)), allowed = findings.length - fresh.length;
   const stale = [...allow].filter((k) => !findings.some((f) => f.key === k));
   for (const e of errors) console.log('ERROR', e);

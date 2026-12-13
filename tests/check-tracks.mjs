@@ -51,3 +51,21 @@ test('tools/research/tracks.mjs: p and n times land on the days either side, acr
   assert.equal(T.stamp(T.minutes('08:05')), '1700-12-01T08:05');
   assert.equal(T.stamp(T.minutes('n00:10')), '1700-12-02T00:10');
 });
+
+test('allies are friends; aircraft fly fast and over anything; ships keep to 700 m/min', async () => {
+  const { readAllies } = await import('../tools/check-tracks.mjs');
+  assert.deepEqual(readAllies('allies: x y  # one army\nclose a × b\n'), [['x', 'y']]);
+  const b = base(); b.units[1].track.forEach((p) => { p.at = [28.1712, 59.38]; });
+  assert.deepEqual(checkTracks(b, { allies: [['x', 'y']] }).findings, []);
+  const fly = base(); fly.units[1].type = 'aircraft'; fly.units[1].track[0].state = 'moving'; fly.units[1].track[1].t = '1700-11-30T22:01';
+  fly.units[1].track[1].at = [28.17, 59.38];
+  fly.units[1].track.push({ t: '1700-12-01T02:00', at: [28.17, 59.38], facing: 0, state: 'moving' });
+  assert.deepEqual(checkTracks(fly).findings, []);
+  const sail = base(); sail.units[1].type = 'ship'; sail.units[1].track[0].state = 'moving'; sail.units[1].track[1].t = '1700-11-30T22:03';
+  sail.units[1].track.push({ t: '1700-12-01T02:00', at: [28.2, 59.38], facing: 0, state: 'moving' });
+  sail.units[1].track[1].at = [28.2 + 1500 / 56800, 59.38];
+  sail.units[1].track.forEach((p) => { p.state = 'moving'; });
+  assert.deepEqual(checkTracks(sail).findings.map((f) => f.kind), []);
+  sail.units[1].track[1].at = [28.2 + 2500 / 56800, 59.38];
+  assert.ok(checkTracks(sail).findings.some((f) => f.kind === 'fast'));
+});
