@@ -276,7 +276,8 @@ if (battle.weather?.wind) {
   const { from, kmh } = battle.weather.wind, mark = $('windMark');
   const point = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'][Math.round((((from % 360) + 360) % 360) / 22.5) % 16];
   mark.querySelector('svg').style.transform = `rotate(${from}deg)`;
-  mark.lastElementChild.textContent = `Wind from the ${point}, ${kmh} km/h`;
+  mark.lastElementChild.innerHTML = `<span class="long">Wind from the </span>${point}, ${kmh} km/h`;
+  mark.setAttribute('aria-label', `Wind from the ${point}, ${kmh} km/h`);
   mark.hidden = false;
 }
 const airBtn = $('airToggle');

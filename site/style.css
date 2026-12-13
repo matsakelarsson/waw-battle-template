@@ -77,6 +77,7 @@ header#top .iconbtn { box-shadow: none; }
 .scalebar { position: absolute; bottom: 8px; inset-inline-start: 10px; margin: 0; display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--ink); text-shadow: 0 0 3px var(--halo), 0 0 3px var(--halo); pointer-events: none; }
 .windmark { position: absolute; bottom: 8px; inset-inline-end: 10px; margin: 0; display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--ink); text-shadow: 0 0 3px var(--halo), 0 0 3px var(--halo); pointer-events: none; }
 .windmark svg { width: 22px; height: 22px; }
+@media (max-width: 600px) { .windmark .long { display: none; } }
 .scalebar span { display: block; height: 6px; border: 1.5px solid var(--ink); border-top: 0; }
 
 .pop { position: absolute; z-index: 2; width: 240px; padding: 10px 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 6px 18px rgb(0 0 0 / 18%); font-size: 0.875rem; }
