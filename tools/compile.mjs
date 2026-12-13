@@ -360,8 +360,9 @@ export function compileBattle(b, { terrain = null } = {}) {
     weather.fires = (W.fires || []).map((f, i) => {
       const w = `${where}.fires[${i}]`;
       keys(f, 'fire', w);
-      if (!f.name || !f.from) err(`${w}: needs name, at, from`);
-      return { name: f.name, at: place(f.at, w), radius: f.radius_m || 100, from: time(f.from, w), until: f.until ? time(f.until, w) : null, text: f.text || '' };
+      if (!f.name || !f.from || !f.at === !f.with) err(`${w}: needs name, from, and at or with (a unit it burns aboard)`);
+      if (f.with && !(b.units || []).some((u) => u.id === f.with)) err(`${w}: with ${f.with}: no such unit`);
+      return { name: f.name, ...(f.with ? { with: f.with } : { at: place(f.at, w) }), radius: f.radius_m || 100, from: time(f.from, w), until: f.until ? time(f.until, w) : null, text: f.text || '' };
     });
   }
 

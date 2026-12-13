@@ -116,7 +116,7 @@ export const KEYS = {
   weather: ['text', 'source', 'haze', 'sun', 'wind', 'fires'],
   weatherPoint: ['t', 'amount'],
   wind: ['from', 'kmh'],
-  fire: ['name', 'at', 'radius_m', 'from', 'until', 'text'],
+  fire: ['name', 'at', 'with', 'radius_m', 'from', 'until', 'text'],
   source: ['title', 'url'],
 };
 

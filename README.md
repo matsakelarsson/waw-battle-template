@@ -117,7 +117,8 @@ are Julian, as historians give them, later ones Gregorian.
   is not drawn from a `gone` point on (it marched off the field or went aboard
   ship). Between points a unit moves in a straight line at an even pace, so
   add points where it turned or stood still.
-- `people`: `id`, `name`, `role`, `side`, and a `track` of `{ t, at }` or
+- `people`: `id`, `name`, `role`, `side`, `commander` (their id on World
+  at War, if they have a commander page there), and a `track` of `{ t, at }` or
   `{ t, with: <unit id> }` (riding with a unit, wherever it goes); `events`:
   `{ t, kind, text, at }`, kinds `wounded`, `killed`, `captured`, `command`,
   `arrives`, `leaves`, and `action` (anything else they did); someone riding
@@ -148,7 +149,8 @@ are Julian, as historians give them, later ones Gregorian.
   (how much of the sun got through the cloud, 0 to 1, straight between the
   times given; without it the sky is clear); `wind: { from, kmh }` (degrees it
   blows from; smoke and haze drift with it, and an arrow on the map shows it; leave it out if not known, and
-  smoke spreads where it rose and the haze stays still); `fires: [{ name, at, radius_m, from, until, text }]` (a glow and a
+  smoke spreads where it rose and the haze stays still); `fires: [{ name, at, radius_m, from, until, text }]` (`with: <unit id>`
+  instead of `at` for a fire aboard a ship or a moving unit) (a glow and a
   plume of smoke). With weather, the light follows the sun, worked out from
   the date and the view's centre: night, twilight, a warm dawn that fades as
   the sun climbs, full day once it stands 15° up, and back through evening and

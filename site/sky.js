@@ -92,6 +92,7 @@ function paintSmoke(ctx, cam, battle, m, col, LOW) {
   };
   ctx.save();
   // Fires: a glow where it burns, and a plume of dark smoke.
+  const fireAt = fireSpot(battle);
   for (const [n, f] of (weather.fires || []).entries()) {
     if (m < f.from) continue;
     const ending = f.until != null ? Math.max(0, Math.min(1, (f.until - m) / 30)) : 1;
@@ -102,8 +103,9 @@ function paintSmoke(ctx, cam, battle, m, col, LOW) {
       for (let k = 0; k < 2; k++) {
         const a = hash(n + 11, t, k) * Math.PI * 2, rr = Math.sqrt(hash(n + 13, t, k)) * f.radius;
         const spread = 1 + age * 0.04;
-        const x = f.at[0] + Math.sin(a) * rr * spread + dx * age + (hash(n, t, k + 9) - 0.5) * age * 4;
-        const y = f.at[1] + Math.cos(a) * rr * spread + dy * age + (hash(n, t, k + 7) - 0.5) * age * 4;
+        const at = fireAt(f, t); if (!at) continue;
+        const x = at[0] + Math.sin(a) * rr * spread + dx * age + (hash(n, t, k + 9) - 0.5) * age * 4;
+        const y = at[1] + Math.cos(a) * rr * spread + dy * age + (hash(n, t, k + 7) - 0.5) * age * 4;
         put(dark, x, y, 25 + age * 3.5, 0.13 * (1 - age / FIRE_LIFE) ** 1.3 * Math.min(1, (m - f.from) / 10 + 0.3));
       }
     }
@@ -160,18 +162,28 @@ function paintSmoke(ctx, cam, battle, m, col, LOW) {
   ctx.restore();
 }
 
+/** Where a fire burns at minute t: its place, or the unit it burns aboard (`with`) wherever that is. */
+function fireSpot(battle) {
+  return (f, t) => {
+    if (!f.with) return f.at;
+    const u = battle.units.find((x) => x.id === f.with), s = u && trackAt(u.track, t);
+    return s ? s.at : null;
+  };
+}
+
 /** The flames of the fires, flickering with the minute: drawn after the light, so they glow at dusk. */
 export function drawFlames(ctx, cam, battle, m) {
-  const glow = puff('rgba(255,150,60,0.9)'), dim = lightAt(battle, m)?.a || 0;
+  const glow = puff('rgba(255,150,60,0.9)'), dim = lightAt(battle, m)?.a || 0, fireAt = fireSpot(battle);
   ctx.save();
   if (dim > 0.3) ctx.globalCompositeOperation = 'lighter';
   for (const [n, f] of (battle.weather?.fires || []).entries()) {
     if (m < f.from) continue;
-    const ending = f.until != null ? Math.max(0, Math.min(1, (f.until - m) / 30)) : 1;
+    const ending = f.until != null ? Math.max(0, Math.min(1, (f.until - m) / 30)) : 1, at = fireAt(f, m);
+    if (!at) continue;
     for (let k = 0; k < 16; k++) {
       const a = hash(n + 3, k) * Math.PI * 2, rr = Math.sqrt(hash(n + 5, k)) * f.radius * 0.85;
       const flick = 0.55 + 0.45 * Math.sin(m * 7 + k * 1.7), r = Math.max(4, (30 + 30 * hash(n, k)) * cam.scale);
-      const [sx, sy] = cam.toScreen([f.at[0] + Math.sin(a) * rr, f.at[1] + Math.cos(a) * rr]);
+      const [sx, sy] = cam.toScreen([at[0] + Math.sin(a) * rr, at[1] + Math.cos(a) * rr]);
       if (sx < -r || sx > cam.w + r || sy < -r || sy > cam.h + r) continue;
       ctx.globalAlpha = Math.min(1, (0.5 + dim * 0.6) * flick * ending * Math.min(1, (m - f.from) / 5));
       ctx.drawImage(glow, sx - r, sy - r, r * 2, r * 2);

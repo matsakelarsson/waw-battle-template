@@ -1,8 +1,11 @@
 // People on the battlefield: each a ringed mark in their side's ink, riding
 // with a unit or standing where the sources put them. The one being followed
 // has the camera kept on them. What happened to someone (wounded, killed,
-// captured) shows on the map when it happened, and stays as a mark after.
+// captured) shows on the map when it happened, and stays as a mark after
+// (aboard a ship, for half an hour: the sea keeps no place). Several riding
+// with one unit sit in a row above it, the first named, with how many more.
 import { trackAt } from './battle-time.js';
+import { UNIT_TYPES } from './lists.js';
 
 const RIDE = 200;   // metres a minute: someone riding from one place to the next (12 km/h)
 
@@ -41,6 +44,20 @@ const initials = (name) => name.replace(/\b(of|von|af|the|de|van|zu)\b/gi, '').s
 /** Draw everyone at minute `m`; returns their screen places for hit tests. */
 export function drawPeople(ctx, people, m, cam, col, ink, unitsById, followed) {
   const out = [];
+  // Who rides with which unit just now (not on their way to another): a row above it.
+  const gone = (p) => p.events.some((e) => e.kind === 'leaves' && e.m <= m) && p.id !== followed;
+  const rows = new Map(), where = new Map();
+  for (const p of people) {
+    const s = personAt(p, m, unitsById);
+    if (!s || gone(p)) continue;
+    where.set(p.id, s);
+    const w = p.track[s.i]?.with;
+    if (w && !s.moving) { if (!rows.has(w)) rows.set(w, []); rows.get(w).push(p.id); }
+  }
+  const aboardShip = (p, t) => {
+    const s = trackAt(p.track, t, placeFor(unitsById)), w = s && p.track[s.i]?.with, u = w && unitsById.get(w);
+    return !!u && UNIT_TYPES[u.type]?.kind === 'ship';
+  };
   for (const p of people) {
     const s = personAt(p, m, unitsById);
     if (!s) continue;
@@ -49,28 +66,34 @@ export function drawPeople(ctx, people, m, cam, col, ink, unitsById, followed) {
     // Where a fatal or telling event happened, if the sources say: a mark there.
     for (const e of p.events) {
       if (!e.at || e.m > m) continue;
-      const [ex, ey] = cam.toScreen(e.at), fresh = m - e.m < 20;
-      ctx.strokeStyle = ink(p.side); ctx.lineWidth = fresh ? 2.5 : 1.5; ctx.globalAlpha = fresh ? 1 : 0.7;
+      const age = m - e.m, ship = aboardShip(p, e.m);
+      if (ship && age >= 30) continue;
+      const [ex, ey] = cam.toScreen(e.at), fresh = age < 20;
+      ctx.strokeStyle = ink(p.side); ctx.lineWidth = fresh ? 2.5 : 1.5; ctx.globalAlpha = (fresh ? 1 : 0.7) * (ship ? 1 - age / 30 : 1);
       ctx.beginPath(); ctx.moveTo(ex - 5, ey - 5); ctx.lineTo(ex + 5, ey + 5); ctx.moveTo(ex + 5, ey - 5); ctx.lineTo(ex - 5, ey + 5); ctx.stroke();
       ctx.globalAlpha = 1;
     }
     // Gone from the field (carried off, rode away): no longer drawn.
-    if (p.events.some((e) => e.kind === 'leaves' && e.m <= m) && p.id !== followed) continue;
+    if (gone(p)) continue;
     const [x, y] = cam.toScreen(s.at);
-    // Off to one side of the unit they ride with, so both can be seen.
-    const ridingWith = p.track[s.i]?.with;
-    const px = x, py = ridingWith ? y - 14 : y, isF = p.id === followed;
-    const r = isF ? 9 : 7.5;
+    // Above the unit they ride with, so both can be seen; several in a row.
+    const ridingWith = p.track[s.i]?.with, row = ridingWith && !s.moving ? rows.get(ridingWith) : null;
+    const k = row ? row.indexOf(p.id) : 0, n = row ? row.length : 1;
+    const isF = p.id === followed, r = isF ? 9 : 7.5;
+    const px = x + (k - (n - 1) / 2) * 17, py = ridingWith ? y - 14 : y;
     ctx.globalAlpha = dead ? 0.55 : 1;
     ctx.fillStyle = col.surface; ctx.strokeStyle = ink(p.side); ctx.lineWidth = isF ? 3 : 2;
     ctx.beginPath(); ctx.arc(px, py, r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
     ctx.fillStyle = ink(p.side); ctx.font = `600 ${isF ? 8.5 : 7.5}px ${col.body}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(dead ? '†' : initials(p.name), px, py + 0.5);
     if (f?.kind === 'wounded' && m - f.m < 30) { ctx.strokeStyle = ink(p.side); ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(px, py, r + 4 + ((m * 4) % 4), 0, Math.PI * 2); ctx.stroke(); }
-    if (isF || cam.scale > 0.4) {
+    // Named: the one followed, or close in the first of a row (with how many more), after the row's last ring.
+    const named = isF || (cam.scale > 0.4 && k === 0 && !(row && followed && row.includes(followed)));
+    if (named) {
+      const text = !isF && n > 1 ? `${p.name} +${n - 1}` : p.name, tx = x + ((n - 1) / 2) * 17 + r + 4, ty = isF && n > 1 ? py - 16 : py;
       ctx.font = `${isF ? 600 : 500} 12px ${col.body}`; ctx.textAlign = 'left';
-      ctx.strokeStyle = col.halo; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeText(p.name, px + r + 4, py);
-      ctx.fillStyle = col.ink; ctx.fillText(p.name, px + r + 4, py);
+      ctx.strokeStyle = col.halo; ctx.lineWidth = 3; ctx.lineJoin = 'round'; ctx.strokeText(text, tx, ty);
+      ctx.fillStyle = col.ink; ctx.fillText(text, tx, ty);
     }
     ctx.globalAlpha = 1;
     out.push({ p, x: px, y: py, r, at: s.at });

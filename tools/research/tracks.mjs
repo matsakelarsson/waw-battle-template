@@ -11,7 +11,7 @@
 //     ['11:00', [-1350, -950], 90, 190, 10, 'formed', 'note'],  //  frontage, depth, state, note?, strength?]
 //   ]);
 //   P('charles', 'Charles XII', 'King', 'se', [['10:30', 'se-guard'], ['15:32', [-90, 1480]]],
-//     [ev('15:32', 'action', 'Falls into a ditch.', [-90, 1480])]);
+//     [ev('15:32', 'action', 'Falls into a ditch.', [-90, 1480])], 'charles-xii');   // last: World at War commander id, if any
 //   T.print({ wet: 'research/downloads' });   // to stdout: JSON { units, people } of YAML text
 //
 // The printer carries a frontage or depth left null on from the point before;
@@ -40,7 +40,7 @@ export function tracks({ origin, kx, ky, day }) {
   const units = [], people = [];
   const U = (id, side, name, short, type, echelon, strength, commander, pts) => { const u = { id, side, name, short, type, echelon, strength, commander, pts }; units.push(u); return u; };
   const unit = (id) => units.find((u) => u.id === id);
-  const P = (id, name, role, side, track, events = []) => people.push({ id, name, role, side, track, events });
+  const P = (id, name, role, side, track, events = [], commander = null) => people.push({ id, name, role, side, track, events, commander });
   /** Where unit `id` is at time t (straight between its points), in metres. */
   function where(id, t) {
     const u = unit(id), m = minutes(t), pts = u.pts.map((p) => [minutes(p[0]), p[1]]).sort((a, b) => a[0] - b[0]);
@@ -82,7 +82,7 @@ export function tracks({ origin, kx, ky, day }) {
     }
     const pout = [];
     for (const p of people) {
-      pout.push(`  - id: ${p.id}\n    name: ${JSON.stringify(p.name)}\n    role: ${JSON.stringify(p.role)}\n    side: ${p.side}\n    track:`);
+      pout.push(`  - id: ${p.id}\n    name: ${JSON.stringify(p.name)}\n    role: ${JSON.stringify(p.role)}\n    side: ${p.side}${p.commander ? `\n    commander: ${p.commander}` : ''}\n    track:`);
       let last = -Infinity;
       for (const [t, w] of p.track) { if (minutes(t) <= last) warn(`${p.id} ${t}: out of time order`); last = minutes(t); pout.push(`      - { t: "${stamp(minutes(t))}", ${typeof w === 'string' ? `with: ${w}` : `at: ${fmt(LL(w))}`} }`); }
       if (p.events.length) { pout.push('    events:'); for (const [t, kind, text, at] of p.events) pout.push(`      - { t: "${stamp(minutes(t))}", kind: ${kind}, text: ${JSON.stringify(text)}${at ? `, at: ${fmt(LL(at))}` : ''} }`); }
