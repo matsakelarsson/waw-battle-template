@@ -3,3 +3,7 @@
 # What a battle commits of the synced files must match the template's working tree, and its tests pass.
 node tools/sync.mjs --check --staged || exit 1
 npm test --silent >/dev/null 2>&1 || { echo "npm test fails: run it to see why"; exit 1; }
+# A battle that keeps research/check-allow.txt has its tracks checked too (tools/check-tracks.mjs).
+if [ -f research/check-allow.txt ]; then
+  node tools/check-tracks.mjs --summary >/dev/null 2>&1 || { echo "tools/check-tracks.mjs finds something: run it to see what"; exit 1; }
+fi

@@ -25,6 +25,8 @@ jobs:
       - run: npm ci
       - run: npm test
       - run: npm run build
+      - name: Check the tracks (battles with research/check-allow.txt)
+        run: if [ -f research/check-allow.txt ]; then node tools/check-tracks.mjs; fi
       - if: github.event_name != 'pull_request'
         uses: actions/configure-pages@v6
       - if: github.event_name != 'pull_request'

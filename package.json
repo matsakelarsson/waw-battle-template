@@ -8,6 +8,7 @@
     "check": "node tools/build.mjs --check",
     "test": "node --test tests/*.mjs",
     "terrain": "node tools/terrain.mjs",
+    "tracks": "node tools/check-tracks.mjs",
     "serve": "node tools/serve.mjs"
   },
   "dependencies": {

@@ -55,10 +55,14 @@ for whoever makes the next one.
    "Terrain") and run `node tools/terrain.mjs`; draw the period features and
    the towns; then units, people and moments. Cite a source for every feature
    and in the notes; where sources disagree, say so in the text.
-3. `npm test`, `npm run build`, `node tools/serve.mjs` and look at it at
-   desktop and phone width, in light and dark.
+3. `npm test`, `npm run build`, `npm run tracks` (below, "Checking the
+   tracks"), `node tools/serve.mjs` and look at it at desktop and phone
+   width, in light and dark.
 4. In the repository's settings, under **Pages**, choose **GitHub Actions**
-   as the source; push to `main` and watch the run.
+   as the source; push to `main`, then `node tools/deploy-watch.mjs`: it
+   watches the run of the commit just pushed (a new repository's first run
+   is the template's own commit, and shows the sample battle) and checks the
+   live `data/battle.json` is this battle's.
 5. In World at War, add the battle to `content/battles.yaml` (its
    CONTENT_GUIDE, "Battles"), build, and push.
 
@@ -78,11 +82,27 @@ not yet added. A template
 change that touches the build output (`terrain.json`'s format, say) may also
 need `node tools/terrain.mjs` in each battle; the README says when.
 
+## Checking the tracks
+
+`npm run tracks` (`tools/check-tracks.mjs`) finds what the build does not:
+enemy units close with neither engaged, friendly blocks over each other,
+moves faster than a trot, events far from their person, units in the river
+(from `research/downloads/wet.{json,bin}`, written with
+`tools/research/grid.mjs`'s `writeWet`, bridges dry), and units `formed` at
+a point yet far off at the next; `--summary` counts them by unit. An event
+it cannot place its person at is an error: the times are being read wrong.
+A finding the battle means (a surrender, horse swimming a river) goes in
+`research/check-allow.txt`, one per line as printed after "allow:", with a
+`#` comment saying why. A battle with that file has the check run by the
+pre-commit hook and the Pages workflow; give a new battle one once it is
+clean.
+
 ## Checking a battle in a browser
 
 `node tools/probe.mjs` serves `dist/`, opens a headless browser, and closes
 both whatever happens. Screenshots at deep links:
-`node tools/probe.mjs --phone --dark --at 33.59,44.54,1.6 '#/t/10:00' out.png`.
+`node tools/probe.mjs --phone --dark --at 33.59,44.54,1.6 '#/t/10:00' out.png '#/t/11:00+1' out2.png`
+(several in one browser; `+1` is the day after the battle's first).
 For dragging the dial, following someone, or timing frames, import
 `withSite` from it (the file's header has an example); its pages open with
 `?debug`, which gives `window.battleDebug.go(lon, lat, km)` and
@@ -98,3 +118,27 @@ out of git (a script fetches them again); notes and scripts go in. When
 from the elevation), the script and what it reads go in `research/` from the
 first commit, and the battle's README says how to run it, so a fix is made
 there and not lost the next time the script runs.
+
+`tools/research/` (synced like the rest of `tools/`) has what such scripts
+share, so that a fix reaches every battle:
+
+- `assemble.mjs`: `battle.yaml` from `research/battle.in.yaml`, filling
+  `@@EXCLUDES@@`, `@@AREAS@@` and `@@FEATURES@@` from the
+  `research/downloads/geometry.json` that `research/geometry.mjs` writes,
+  and `@@UNITS@@` and `@@PEOPLE@@` from what `research/units.mjs` prints.
+- `tracks.mjs`: what `units.mjs` builds units and people with (places in
+  metres from an origin; times "HH:MM", "pHH:MM" the day before, "nHH:MM"
+  the day after) and the printer that writes their YAML.
+- `grid.mjs`: a raster over the frame, the way back to polygons, and
+  `writeWet` for the river the checks read.
+- `features.mjs`: `item()`, one YAML line for an area or feature, which
+  gives a labelled ground area with `aliases` its `label`.
+- `fetch.sh`: runs each `research/fetch.d/*.sh` in turn.
+
+A battle keeps its own `geometry.mjs`, `units.mjs`, `battle.in.yaml`, notes
+and fetch blocks.
+
+Write each moment from the notes, with them open, not from memory: after the
+moment's `t:` a comment names the notes it is written from
+(`- t: 1700-11-30T14:45   # chronology B10-B12`), and every number, name
+and quotation in it is in those notes. A moment without one stands out.

@@ -54,8 +54,11 @@ node tools/probe.mjs --phone '#/t/10:00' shot.png   # a screenshot in a headless
 | `tools/terrain.mjs` | The estimated relief (Copernicus GLO-30, smoothed, plus landforms) → `terrain/hillshade.png` and `terrain/terrain.json` |
 | `tools/sync.mjs` | Copies the template's code into one battle repository, or `--all` of them (then tests and builds each); `--check` fails when a battle differs from the template, and `--check --staged` (what a battle commit holds) runs before every battle commit (`.githooks/pre-commit`) |
 | `tools/probe.mjs` | Drives the built site in a headless browser with real input: screenshots at deep links (`--phone`, `--dark`, `--at lon,lat,km`), or a library for scripted checks with `?debug`'s `window.battleDebug` (camera, frame times), mouse, wheel, keys and touch (`touch`, `pinch`); console warnings count as errors |
+| `tools/check-tracks.mjs` | `npm run tracks`: what the build does not check of the tracks (enemies close, blocks over each other, fast moves, events far from their person, the river); BATTLES.md, "Checking the tracks" |
+| `tools/deploy-watch.mjs` | After a push: watches the Pages run of that commit and checks the live site is this battle |
+| `tools/research/` | What a battle's research scripts share: `assemble.mjs`, `tracks.mjs`, `grid.mjs`, `features.mjs`, `fetch.sh` (BATTLES.md, "Research") |
 | `research/` | In a battle repository: what was measured or fetched to draw it (way IDs, the points a period map was fitted on, scripts), so a later check starts from it |
-| `.github/workflows/pages.yml` | Tests, builds and deploys to GitHub Pages on every push to `main` |
+| `.github/workflows/pages.yml` | Tests, builds, checks the tracks (in a battle with `research/check-allow.txt`) and deploys to GitHub Pages on every push to `main` |
 
 ## battle.yaml
 
@@ -116,8 +119,10 @@ are Julian, as historians give them, later ones Gregorian.
   `{ t, kind, text, at }`, kinds `wounded`, `killed`, `captured`, `command`,
   `arrives`, `leaves`, and `action` (anything else they did); someone riding
   with a unit that goes from the field needs a `leaves` event, or they are
-  drawn where it was. An event with `at` is marked on the map; after `leaves`
-  the person is no longer drawn (unless followed).
+  drawn where it was. Every event with `at`, of any kind (`action` too), is
+  marked on the map with a cross in the side's colour from its time on,
+  bolder for its first 20 minutes; after `leaves` the person is no longer
+  drawn (unless followed).
 - `moments`: the story, `{ t, title, body: [paragraphs], facts: [[label,
   value]], view: { center, size_km } }`. The panel tells the latest moment at
   or before the time on the dial; `view` frames the map when the site opens at
