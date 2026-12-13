@@ -271,6 +271,14 @@ document.addEventListener('keydown', (e) => {
 });
 $('zoomIn').addEventListener('click', () => cam.zoomAt(1.6));
 // Smoke and haze can be switched off, to see every unit clearly.
+// The wind, where it is known: an arrow the way it blows, and where it comes from.
+if (battle.weather?.wind) {
+  const { from, kmh } = battle.weather.wind, mark = $('windMark');
+  const point = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'][Math.round((((from % 360) + 360) % 360) / 22.5) % 16];
+  mark.querySelector('svg').style.transform = `rotate(${from}deg)`;
+  mark.lastElementChild.textContent = `Wind from the ${point}, ${kmh} km/h`;
+  mark.hidden = false;
+}
 const airBtn = $('airToggle');
 airBtn.addEventListener('click', () => { air = !air; airBtn.setAttribute('aria-pressed', String(air)); draw(); });
 $('zoomOut').addEventListener('click', () => cam.zoomAt(1 / 1.6));

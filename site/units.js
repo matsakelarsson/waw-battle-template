@@ -3,8 +3,9 @@
 // never smaller than can be seen, with a NATO-style mark on it for its type
 // and its size above. A ship is a hull pointing along its course, with a wake;
 // aircraft are a plane. What a unit is doing shows in how it is drawn: hatched
-// while engaged, broken and fading when routed, an outline when destroyed,
-// and not at all once gone from the field.
+// while engaged (a ship flashing along its broadsides), broken and fading when
+// routed, an outline when destroyed, pale with a cross when captured, and not
+// at all once gone from the field.
 import { pathUntil, trackAt } from './battle-time.js';
 import { ECHELONS, UNIT_TYPES } from './lists.js';
 
@@ -109,7 +110,7 @@ function drawUnit(ctx, p, col, color, focused, m) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate((s.facing * Math.PI) / 180);   // the block's "up" is the way it faces
-  ctx.globalAlpha = state === 'destroyed' ? 0.35 : state === 'routed' ? 0.6 : 1;
+  ctx.globalAlpha = state === 'destroyed' ? 0.35 : state === 'routed' ? 0.6 : state === 'captured' ? 0.45 : 1;
   if (kind === 'land') {
     if (state === 'routed') {
       // Broken: the block in pieces, drifting apart.
@@ -154,6 +155,17 @@ function drawUnit(ctx, p, col, color, focused, m) {
     ctx.fillStyle = color; ctx.strokeStyle = col.surface; ctx.lineWidth = 1;
     ctx.beginPath(); ctx.moveTo(0, -d / 2); ctx.quadraticCurveTo(w / 2, -d / 6, w / 2, d / 2); ctx.lineTo(-w / 2, d / 2); ctx.quadraticCurveTo(-w / 2, -d / 6, 0, -d / 2); ctx.closePath();
     if (state !== 'destroyed') ctx.fill(); ctx.stroke();
+    if (state === 'engaged') {
+      // Broadsides: flashes along both sides that come and go with the minute.
+      ctx.fillStyle = col.fire; const tick = Math.floor(m * 4);
+      for (const side of [-1, 1]) for (let k = -d / 2 + 4, j = 0; k < d / 2 - 2; k += 4, j++) {
+        const on = ((j * 7919 + tick * 104729 + (side > 0 ? 31 : 0)) % 13) / 13;
+        if (on > 0.5) continue;
+        ctx.globalAlpha = 0.6 + on * 0.7;
+        ctx.beginPath(); ctx.arc(side * (w / 2 + 2.5), k, 1.4, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
     if (s.moving) { ctx.strokeStyle = col.surface; ctx.globalAlpha = 0.7; ctx.beginPath(); ctx.moveTo(-w / 2, d / 2 + 2); ctx.lineTo(-w, d / 2 + 10); ctx.moveTo(w / 2, d / 2 + 2); ctx.lineTo(w, d / 2 + 10); ctx.stroke(); }
   } else {
     ctx.fillStyle = color;
@@ -161,6 +173,12 @@ function drawUnit(ctx, p, col, color, focused, m) {
     ctx.beginPath(); ctx.moveTo(0, -k); ctx.lineTo(k * 0.15, -k * 0.2); ctx.lineTo(k, k * 0.1); ctx.lineTo(k * 0.15, k * 0.15); ctx.lineTo(k * 0.12, k * 0.7); ctx.lineTo(k * 0.4, k);
     ctx.lineTo(-k * 0.4, k); ctx.lineTo(-k * 0.12, k * 0.7); ctx.lineTo(-k * 0.15, k * 0.15); ctx.lineTo(-k, k * 0.1); ctx.lineTo(-k * 0.15, -k * 0.2); ctx.closePath();
     ctx.fill(); ctx.strokeStyle = col.surface; ctx.lineWidth = 1; ctx.stroke();
+  }
+  if (state === 'captured') {
+    // Taken: a cross over the pale block or hull.
+    ctx.globalAlpha = 1; ctx.strokeStyle = color; ctx.lineWidth = 1.5;
+    const a = Math.min(w, d) / 2;
+    ctx.beginPath(); ctx.moveTo(-a, -a); ctx.lineTo(a, a); ctx.moveTo(a, -a); ctx.lineTo(-a, a); ctx.stroke();
   }
   ctx.restore();
   // The size above, upright, and a ring round the unit being looked at.

@@ -254,7 +254,9 @@ for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
 // terrain.relief.contour_interval_m sets it, for hilly ground where a dozen levels are too few.
 const interval = R.contour_interval_m > 0 ? R.contour_interval_m : [0.5, 1, 2, 2.5, 5, 10, 20, 25, 50, 100, 200].find((n) => relief / n <= 16) || 250;
 const levels = [];
-for (let e = Math.ceil(min / interval) * interval; e <= max; e += interval) levels.push(Math.round(e * 10) / 10);
+// None at sea level or below: the coast is the water's outline, and a 0 m contour
+// follows the noise in a model's flat sea.
+for (let e = Math.ceil(min / interval) * interval; e <= max; e += interval) if (e > 0) levels.push(Math.round(e * 10) / 10);
 const toLonLat = ([x, y]) => [Math.round((bbox[0] + (x / W) * (bbox[2] - bbox[0])) * 1e5) / 1e5, Math.round((bbox[3] - (y / H) * (bbox[3] - bbox[1])) * 1e5) / 1e5];
 const simplify = (pts, tol) => {
   if (pts.length < 3) return pts;
@@ -274,9 +276,22 @@ const simplify = (pts, tol) => {
   return pts.filter((_, k) => keep[k]);
 };
 const grid = Array.from(z, (v) => (Number.isFinite(v) ? v : min));
+// A ring that reaches the grid's edge runs along it (d3 closes rings round
+// the outside), which is no contour: such a ring is cut where it meets the
+// edge (a sea level contour at 0 m would otherwise frame the whole sea).
+const offEdge = (ring) => {
+  const out = []; let cur = [];
+  for (const p of ring) {
+    if (p[0] <= 0.5 || p[1] <= 0.5 || p[0] >= W - 0.5 || p[1] >= H - 0.5) { if (cur.length) out.push(cur); cur = []; } else cur.push(p);
+  }
+  if (cur.length) out.push(cur);
+  // A ring cut once: its last piece runs on into its first.
+  if (out.length > 1 && cur.length && !(ring[0][0] <= 0.5 || ring[0][1] <= 0.5 || ring[0][0] >= W - 0.5 || ring[0][1] >= H - 0.5)) out[0] = [...out.pop(), ...out[0]];
+  return out;
+};
 const contourLines = d3contours().size([W, H]).thresholds(levels)(grid).map((c) => ({
   elev: c.value,
-  lines: c.coordinates.flatMap((poly) => poly.map((ring) => simplify(ring, 0.35).map(toLonLat))).filter((l) => l.length > 3),
+  lines: c.coordinates.flatMap((poly) => poly.flatMap((ring) => offEdge(ring).map((l) => simplify(l, 0.35).map(toLonLat)))).filter((l) => l.length > 3),
 })).filter((c) => c.lines.length);
 
 // A PNG, written by hand: one IDAT of filter-0 rows.

@@ -35,8 +35,12 @@ export const ECHELONS = {
   flight: '·', wing: '··',
 };
 
-/** What a unit may be doing; each is drawn differently, and a unit `gone` from the field (marched off, or aboard ship) is not drawn. */
-export const UNIT_STATES = ['formed', 'moving', 'engaged', 'routed', 'destroyed', 'gone'];
+/**
+ * What a unit may be doing; each is drawn differently, and a unit `gone` from
+ * the field (marched off, or aboard ship) is not drawn. `captured`: taken by
+ * the enemy (a ship that struck its colours, troops that laid down their arms).
+ */
+export const UNIT_STATES = ['formed', 'moving', 'engaged', 'routed', 'destroyed', 'captured', 'gone'];
 
 /** What can happen to a person. */
 export const PERSON_EVENTS = ['wounded', 'killed', 'captured', 'command', 'arrives', 'leaves', 'action'];
@@ -48,9 +52,9 @@ export const PERSON_EVENTS = ['wounded', 'killed', 'captured', 'command', 'arriv
  * gates and moats.
  */
 export const TERRAIN_KINDS = {
-  woods: ['area'], village: ['area'], town: ['area'], building: ['area'], block: ['area'], square: ['area'], fields: ['area'], marsh: ['area'], water: ['area'],
-  road: ['line'], track: ['line'], railway: ['line'], street: ['line'], ditch: ['line'], stream: ['line'], river: ['line'], wall: ['line'], moat: ['line'], hedge: ['line'], fence: ['line'], earthwork: ['line'],
-  hill: ['label', 'line'], windmill: ['point'], strongpoint: ['point'], battery: ['point'], beach: ['label'], sector: ['label'], church: ['point', 'area'], castle: ['point', 'area'], monument: ['point'], gate: ['point'],
+  woods: ['area'], village: ['area'], town: ['area'], building: ['area'], block: ['area'], square: ['area'], fields: ['area'], marsh: ['area'], water: ['area'], shoal: ['area'],
+  road: ['line'], track: ['line'], railway: ['line'], street: ['line'], ditch: ['line'], stream: ['line'], river: ['line'], depth: ['line'], wall: ['line'], moat: ['line'], hedge: ['line'], fence: ['line'], earthwork: ['line'],
+  hill: ['label', 'line'], windmill: ['point'], strongpoint: ['point'], battery: ['point'], beach: ['label'], cape: ['label'], sector: ['label'], church: ['point', 'area'], castle: ['point', 'area'], monument: ['point'], gate: ['point'],
 };
 
 /** A fence (rail or board) is drawn and labelled only when the map is closer in than this, in pixels per metre: a field's many fences would hide the ground further out. */

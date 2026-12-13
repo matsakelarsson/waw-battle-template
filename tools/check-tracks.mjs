@@ -85,7 +85,7 @@ export function checkTracks(b, { wet = null, limits = LIMITS, allies = [] } = {}
     const ku = kindOf(u.type), kv = kindOf(v.type);
     if (!sameCamp(u.side, v.side)) {
       if ((u.type === 'artillery' && v.type === 'artillery') || ku === 'air' || kv === 'air') continue;
-      if ([p.s, q.s].some((s) => s === 'engaged' || s === 'routed' || s === 'destroyed')) continue;
+      if ([p.s, q.s].some((s) => s === 'engaged' || s === 'routed' || s === 'destroyed' || s === 'captured')) continue;
       const d = Math.hypot(p.x - q.x, p.y - q.y);
       if (d < limits.closeM) { const c = close.get(k); if (!c || d < c.d) close.set(k, { d, t, s: `${p.s}/${q.s}`, units: [u.id, v.id] }); }
     } else if (ku !== 'air' && ku === kv && overlap(p, q)) { const o = over.get(k); if (!o) over.set(k, { from: t, to: t, min: step, units: [u.id, v.id] }); else { o.to = t; o.min += step; } }

@@ -18,8 +18,8 @@ What a battle site shows:
 - **The units**, to scale: blocks in their side's colour, frontage across and
   depth along the way they face, with a NATO-style mark for the arm (a cross
   for foot, a slash for horse, a dot for guns) and their size above; ships as
-  hulls, aircraft as planes. Engaged units are hatched, routed ones broken up,
-  destroyed ones left as an outline; one gone from the field (marched off,
+  hulls, aircraft as planes. Engaged units are hatched (ships flash along their broadsides), routed ones broken up,
+  destroyed ones left as an outline, captured ones pale with a cross; one gone from the field (marched off,
   or aboard ship) is no longer drawn. Where a unit went in the last half hour
   trails behind it, with chevrons while it moves.
 - **The people**: follow anyone and the map keeps them at its centre and
@@ -87,6 +87,9 @@ are Julian, as historians give them, later ones Gregorian.
   shapes: `TERRAIN_KINDS`). A town is drawn from `block`s (one polygon per
   block of houses, with its `settlement`), `street`s, a `square`, a `wall`
   with `gate`s, a `moat`, and a `castle` and `church` (polygon or point).
+  At sea, a `depth` line joins places of one depth (named for it, "20
+  fathoms") and a `shoal` is a bank or reef, drawn paler than the sea; a
+  `cape` is a headland's name at its `label`.
   `from` and `until` (times) show a feature only for part of the battle (a
   village set on fire). Roads and tracks are shaded with the relief, and where
   they climb 5 % or more (on the ground as estimated, from the elevation grid
@@ -108,7 +111,7 @@ are Julian, as historians give them, later ones Gregorian.
   id), and a `track` of timed points: `{ t, at, facing, frontage_m, depth_m,
   state, strength, note }`. `facing` is degrees clockwise from north; without
   it a unit faces the way it moves. A `state` (`formed`, `moving`, `engaged`,
-  `routed`, `destroyed`, `gone`) lasts until a later point changes it, but
+  `routed`, `destroyed`, `captured`, `gone`) lasts until a later point changes it, but
   `frontage_m` and `depth_m` hold only at their point (one left out is the
   type's default); a unit
   is not drawn from a `gone` point on (it marched off the field or went aboard
@@ -144,7 +147,7 @@ are Julian, as historians give them, later ones Gregorian.
   uneven grey banks over the ground, under the units); `sun: [{ t, amount }]`
   (how much of the sun got through the cloud, 0 to 1, straight between the
   times given; without it the sky is clear); `wind: { from, kmh }` (degrees it
-  blows from; smoke and haze drift with it; leave it out if not known, and
+  blows from; smoke and haze drift with it, and an arrow on the map shows it; leave it out if not known, and
   smoke spreads where it rose and the haze stays still); `fires: [{ name, at, radius_m, from, until, text }]` (a glow and a
   plume of smoke). With weather, the light follows the sun, worked out from
   the date and the view's centre: night, twilight, a warm dawn that fades as

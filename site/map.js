@@ -281,6 +281,14 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
   };
   areas('fields', col.fields, null);
   areas('water', col.water, col.river, 1);
+  // On the sea: lines of equal depth (named for their depth, "20 fathoms"), dashed, and shoals paler, with a dotted edge.
+  for (const f of terrain.features) if (f.kind === 'depth' && f.lines && visible(f)) {
+    ctx.strokeStyle = col.river; ctx.lineWidth = 0.8; ctx.globalAlpha = 0.5; ctx.setLineDash([5, 4]);
+    for (const l of f.lines) { if (!onPicture(cam, l, 1)) continue; path(l, false); ctx.stroke(); }
+    ctx.setLineDash([]); ctx.globalAlpha = 1;
+  }
+  ctx.save(); ctx.globalAlpha = 0.45; areas('shoal', col.surface, null); ctx.restore();
+  ctx.save(); ctx.setLineDash([1.5, 2.5]); areas('shoal', null, col.river, 1); ctx.restore();
   areas('marsh', col.water, null);
   // Marsh: short strokes like reeds over its fill.
   for (const f of terrain.features) if (f.kind === 'marsh' && visible(f) && onPicture(cam, f, 2)) for (const ring of f.polygons) {
@@ -491,7 +499,7 @@ export function drawTerrainLabels(ctx, cam, terrain, m, col, which, taken = [], 
       if (HIDDEN_LABELS.has(f.kind) || f.named === false) continue;
       const place = f.kind === 'town' || f.kind === 'village';
       if ((which === 'places') !== place) continue;
-      const big = f.kind === 'town' || f.kind === 'hill' || f.kind === 'river' || f.kind === 'beach';
+      const big = f.kind === 'town' || f.kind === 'hill' || f.kind === 'river' || f.kind === 'beach' || f.kind === 'depth' || f.kind === 'shoal' || f.kind === 'cape';
       if (f.kind === 'sector' && cam.scale < 0.04) continue;   // a beach's sectors once its beach fills the map
       if (!big && cam.scale < 0.12 && f.kind !== 'village' && f.kind !== 'sector') continue;
       if (f.kind === 'village' && cam.scale < 0.025) continue;   // on a map of many kilometres, only the towns
@@ -508,10 +516,10 @@ export function drawTerrainLabels(ctx, cam, terrain, m, col, which, taken = [], 
     const tw = ctx.measureText(f.name).width, box = [at[0] - tw / 2 - 2, at[1] - 8, at[0] + tw / 2 + 2, at[1] + 8];
     if (!told && taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
     taken.push(box); done.add(f.name);
-    const italic = f.kind === 'hill' || f.kind === 'stream' || f.kind === 'river' || f.kind === 'woods' || f.kind === 'marsh' || f.kind === 'ditch' || f.kind === 'beach' || f.kind === 'sector';
+    const italic = f.kind === 'hill' || f.kind === 'stream' || f.kind === 'river' || f.kind === 'depth' || f.kind === 'shoal' || f.kind === 'cape' || f.kind === 'woods' || f.kind === 'marsh' || f.kind === 'ditch' || f.kind === 'beach' || f.kind === 'sector';
     ctx.font = `${italic ? 'italic ' : ''}${weight} ${size}px ${italic ? col.display : col.body}`;
     ctx.strokeStyle = col.halo; ctx.lineWidth = 3; ctx.strokeText(f.name, at[0], at[1]);
-    ctx.fillStyle = f.kind === 'stream' || f.kind === 'river' || f.kind === 'ditch' ? col.river : col.muted;
+    ctx.fillStyle = f.kind === 'stream' || f.kind === 'river' || f.kind === 'ditch' || f.kind === 'depth' || f.kind === 'shoal' ? col.river : col.muted;
     if (f.kind === 'town' || f.kind === 'village' || f.kind === 'beach' || told) ctx.fillStyle = col.ink;
     ctx.fillText(f.name, at[0], at[1]);
   }
