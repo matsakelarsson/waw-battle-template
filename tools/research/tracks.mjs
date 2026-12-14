@@ -8,7 +8,7 @@
 //   const { U, P, where, ev, add, dist, bearing } = T;
 //   U('se-guard', 'se', 'Life Guard', 'Guard', 'infantry', 'battalion', 755, 'posse', [
 //     ['10:30', [-1500, -900], null, 40, 80, 'moving'],         // [time, [x, y], facing (null: the way it moves),
-//     ['11:00', [-1350, -950], 90, 190, 10, 'formed', 'note'],  //  frontage, depth, state, note?, strength?]
+//     ['11:00', [-1350, -950], 90, 190, 10, 'formed', 'note'],  //  frontage, depth, state, note?, strength?, side?] (side: goes over to it)
 //   ]);
 //   P('charles', 'Charles XII', 'King', 'se', [['10:30', 'se-guard'], ['15:32', [-90, 1480]]],
 //     [ev('15:32', 'action', 'Falls into a ditch.', [-90, 1480])], 'charles-xii');   // last: World at War commander id, if any
@@ -59,13 +59,13 @@ export function tracks({ origin, kx, ky, day }) {
     for (const u of units) {
       out.push(`  - id: ${u.id}\n    side: ${u.side}\n    name: ${JSON.stringify(u.name)}\n    short: ${JSON.stringify(u.short)}\n    type: ${u.type}\n    echelon: ${u.echelon}\n    strength: ${u.strength}${u.commander ? `\n    commander: ${u.commander}` : ''}\n    track:`);
       let fr = null, d = null;
-      const pts = u.pts.map(([t, at, facing, f, dd, state, note, strength]) => { if (f != null) fr = f; if (dd != null) d = dd; return { m: minutes(t), at, facing, fr, d, state, note, strength }; });
+      const pts = u.pts.map(([t, at, facing, f, dd, state, note, strength, side]) => { if (f != null) fr = f; if (dd != null) d = dd; return { m: minutes(t), at, facing, fr, d, state, note, strength, side }; });
       const all = [];
       pts.forEach((p, i) => {
         const q = pts[i - 1];
         if (q && (q.d > q.fr) !== (p.d > p.fr) && p.m - q.m > 2 * DEPLOY) {
-          all.push(q.d > q.fr ? { ...q, m: p.m - DEPLOY, at: p.at, facing: p.facing, state: q.state === 'formed' ? 'moving' : q.state, note: null, strength: null }
-            : { ...p, m: q.m + DEPLOY, at: q.at, facing: q.facing, state: q.state === 'formed' ? 'moving' : q.state, note: null, strength: null });
+          all.push(q.d > q.fr ? { ...q, m: p.m - DEPLOY, at: p.at, facing: p.facing, state: q.state === 'formed' ? 'moving' : q.state, note: null, strength: null, side: null }
+            : { ...p, m: q.m + DEPLOY, at: q.at, facing: q.facing, state: q.state === 'formed' ? 'moving' : q.state, note: null, strength: null, side: null });
         }
         all.push(p);
       });
@@ -77,7 +77,7 @@ export function tracks({ origin, kx, ky, day }) {
         last = p.m;
         const ll = LL(p.at);
         if (wet(ll) && p.state !== 'gone') warn(`${u.id} ${hhmm(inDay(p.m))}: in the river`);
-        out.push(`      - { t: "${stamp(p.m)}", at: ${fmt(ll)}, facing: ${((Math.round(p.facing) % 360) + 360) % 360}, frontage_m: ${Math.round(p.fr)}, depth_m: ${Math.round(p.d)}, state: ${p.state}${p.strength != null ? `, strength: ${p.strength}` : ''}${p.note ? `, note: ${JSON.stringify(p.note)}` : ''} }`);
+        out.push(`      - { t: "${stamp(p.m)}", at: ${fmt(ll)}, facing: ${((Math.round(p.facing) % 360) + 360) % 360}, frontage_m: ${Math.round(p.fr)}, depth_m: ${Math.round(p.d)}, state: ${p.state}${p.strength != null ? `, strength: ${p.strength}` : ''}${p.side ? `, side: ${p.side}` : ''}${p.note ? `, note: ${JSON.stringify(p.note)}` : ''} }`);
       }
     }
     const pout = [];
