@@ -20,6 +20,8 @@
 //     console.log(await page.eval('battleDebug.frames()')); // pages opened by url() have ?debug
 //   });
 //
+// The page also has clickOn(sel), type(text), key('Enter'), waitFor(expr),
+// settle() and overflows(): see openPage, shared with the main site's probe.
 // The browser is the first of $BROWSER, Brave and Chrome that exists.
 import { spawn } from 'node:child_process';
 import { existsSync, readFileSync, rmSync } from 'node:fs';
@@ -29,13 +31,20 @@ import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { serve } from './serve.mjs';
 
+// ── Shared with ~/projects/europe-at-war/tools/probe.mjs, from here to
+// the end of openPage: change both alike (that repo's tests/probe.mjs compares them). ──
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const BROWSERS = [process.env.BROWSER, '/Applications/Brave Browser.app/Contents/MacOS/Brave Browser', '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/usr/bin/google-chrome', '/usr/bin/chromium'];
 const PHONE = { width: 390, height: 844, mobile: true }, DESKTOP = { width: 1300, height: 850, mobile: false };
+/** A call the browser has not answered in this long fails, so a hung browser cannot hang a run. */
+const CALL_TIMEOUT = 60e3;
+// Keys by name, with the codes a page's keydown handlers read; Enter types a return.
+const KEYS = { Enter: 13, Escape: 27, Tab: 9, Backspace: 8, Delete: 46, Space: 32, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, PageUp: 33, PageDown: 34, Home: 36, End: 35 };
 
 // Every browser still open, killed however this process ends: 'exit' alone
-// misses a signal (a timeout's SIGTERM), so signals end the process through it.
-// A browser runs in its own process group, killed whole: its helper processes
+// misses a signal, so a signal ends the process through it, unless the
+// program has its own handler (which cleans up first, then exits). A
+// browser runs in its own process group, killed whole: its helper processes
 // outlive the main one otherwise.
 const running = new Map();   // child → its profile folder
 const kill = (child) => { try { process.kill(-child.pid, 'SIGKILL'); } catch { try { child.kill('SIGKILL'); } catch {} } };
@@ -43,54 +52,121 @@ process.on('exit', () => {
   for (const child of running.keys()) kill(child);
   for (const profile of running.values()) try { rmSync(profile, { recursive: true, force: true, maxRetries: 3 }); } catch {}
 });
-for (const [signal, n] of [['SIGINT', 2], ['SIGTERM', 15], ['SIGHUP', 1]]) process.on(signal, () => process.exit(128 + n));
+for (const [signal, n] of [['SIGINT', 2], ['SIGTERM', 15], ['SIGHUP', 1]]) {
+  process.on(signal, () => { if (process.listenerCount(signal) === 1) process.exit(128 + n); });
+}
 
 /** Opens a headless browser on a blank page; the page's close() ends it. */
 export async function openPage({ phone = false } = {}) {
+  if (typeof WebSocket !== 'function') throw new Error('probe.mjs needs Node 22 or newer (a built-in WebSocket)');
   const { width, height, mobile } = phone ? PHONE : DESKTOP;
   const exe = BROWSERS.find((b) => b && existsSync(b));
   if (!exe) throw new Error('no browser found: set $BROWSER to a Chromium-based browser');
   const profile = await mkdtemp(join(tmpdir(), 'waw-probe-'));
+  // CI's Linux runners forbid Chrome's sandbox; their machines are thrown away after each run.
   const child = spawn(exe, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--window-size=${width},${height}`, '--remote-debugging-port=0',
-    `--user-data-dir=${profile}`, '--no-first-run', '--disable-component-update', 'about:blank'], { stdio: 'ignore', detached: true, env: { ...process.env, TMPDIR: profile } });
+    `--user-data-dir=${profile}`, '--no-first-run', '--disable-component-update', ...(process.env.CI ? ['--no-sandbox'] : []), 'about:blank'],
+  { stdio: 'ignore', detached: true, env: { ...process.env, TMPDIR: profile } });
   running.set(child, profile);
-  const close = async () => { kill(child); await sleep(300); await rm(profile, { recursive: true, force: true, maxRetries: 3 }).catch(() => {}); running.delete(child); };
+  let ws;
+  const close = async () => {
+    ws?.close();
+    kill(child);
+    await sleep(300);
+    await rm(profile, { recursive: true, force: true, maxRetries: 3 }).catch(() => {});
+    running.delete(child);
+  };
   try {
     let port;
-    for (let i = 0; i < 100 && !port; i++) { await sleep(200); try { port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0].trim(); } catch {} }
+    for (let i = 0; i < 100 && !port; i++) {
+      await sleep(200);
+      if (child.exitCode !== null) throw new Error(`${exe} exited (${child.exitCode})`);
+      try { port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0].trim(); } catch {}
+    }
     if (!port) throw new Error('the browser did not start');
     const targets = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json());
-    const ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
-    await new Promise((r, j) => { ws.onopen = r; ws.onerror = j; });
-    let id = 0;
-    const pending = new Map(), errors = [];
+    ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
+    await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error('could not connect to the browser')); });
+    let id = 0, closed = false;
+    const pending = new Map(), errors = [], loading = new Set();
     ws.onmessage = ({ data }) => {
       const msg = JSON.parse(data), p = msg.params;
-      if (msg.id && pending.has(msg.id)) { const { r, j, method } = pending.get(msg.id); pending.delete(msg.id); msg.error ? j(new Error(`${method}: ${msg.error.message}`)) : r(msg.result); }
+      if (msg.id && pending.has(msg.id)) {
+        const { r, j, method, timer } = pending.get(msg.id);
+        pending.delete(msg.id); clearTimeout(timer);
+        msg.error ? j(new Error(`${method}: ${msg.error.message}`)) : r(msg.result);
+      }
       else if (msg.method === 'Runtime.exceptionThrown') errors.push(p.exceptionDetails.exception?.description?.split('\n')[0] || p.exceptionDetails.text);
       else if (msg.method === 'Runtime.consoleAPICalled' && (p.type === 'error' || p.type === 'warning')) errors.push(p.args.map((x) => x.value ?? x.description).join(' '));
-      else if (msg.method === 'Log.entryAdded' && p.entry.level === 'error') errors.push(`${p.entry.text} ${p.entry.url || ''}`);
+      else if (msg.method === 'Log.entryAdded' && p.entry.level === 'error') errors.push(`${p.entry.text} ${p.entry.url || ''}`.trim());
+      else if (msg.method === 'Network.requestWillBeSent') loading.add(p.requestId);
+      else if (msg.method === 'Network.loadingFinished' || msg.method === 'Network.loadingFailed') loading.delete(p.requestId);
     };
-    const send = (method, params = {}) => new Promise((r, j) => { const n = ++id; pending.set(n, { r, j, method }); ws.send(JSON.stringify({ id: n, method, params })); });
-    await send('Runtime.enable'); await send('Log.enable'); await send('Page.enable');
+    ws.onclose = () => {
+      closed = true;
+      for (const { j, timer } of pending.values()) { clearTimeout(timer); j(new Error('the browser went away')); }
+      pending.clear();
+    };
+    const send = (method, params = {}) => new Promise((r, j) => {
+      if (closed) { j(new Error('the browser went away')); return; }
+      const n = ++id;
+      const timer = setTimeout(() => { pending.delete(n); j(new Error(`${method} took over ${CALL_TIMEOUT / 1000} s`)); }, CALL_TIMEOUT);
+      pending.set(n, { r, j, method, timer });
+      ws.send(JSON.stringify({ id: n, method, params }));
+    });
+    await Promise.all(['Runtime', 'Log', 'Page', 'Network'].map((d) => send(`${d}.enable`)));
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile });
     if (mobile) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     // Coordinates are CSS pixels; a NaN would come back as CDP's bare "Invalid parameters".
     const at = (x, y) => { if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error(`not a point on the page: (${x}, ${y})`); };
     const page = {
+      /** The page's errors and warnings since it was opened; empty it with errors.length = 0. */
       errors, send, sleep, close,
-      /** Loads a URL and waits for the map to settle. */
-      async go(url, settle = 2500) { await send('Page.navigate', { url }); await sleep(settle); },
+      /** The browser's process id and profile folder, both gone once it is closed. */
+      pid: child.pid, profile,
+      /** How many requests are still loading. */
+      loading: () => loading.size,
+      /** Loads a URL and waits for `until` (an expression) to be true, or `settle` ms without one. */
+      async go(url, { until = null, settle = 2500 } = {}) {
+        await send('Page.navigate', { url });
+        if (until) await page.waitFor(until);
+        else await sleep(settle);
+      },
+      /** Waits until nothing has loaded for `quiet` ms, so that fetches a page starts after its first are done too. */
+      async settle(quiet = 800, ms = 30e3) {
+        for (let since = Date.now(), end = since + ms; Date.now() < end; await sleep(100)) {
+          if (loading.size) since = Date.now();
+          else if (Date.now() - since >= quiet) return;
+        }
+      },
+      /** Waits until the expression is true; fails after `ms`. */
+      async waitFor(expression, ms = 30e3) {
+        for (const end = Date.now() + ms; Date.now() < end; await sleep(200)) if (await page.eval(`!!(${expression})`)) return;
+        throw new Error(`still not true after ${ms / 1000} s: ${expression}`);
+      },
       async eval(expression) {
         const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
         if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
         return r.result.value;
       },
       async shot(file) { const { data } = await send('Page.captureScreenshot', { format: 'png' }); await writeFile(file, Buffer.from(data, 'base64')); },
+      /** Whether the page is wider than the window, so that it scrolls sideways. */
+      async overflows() { return page.eval('document.documentElement.scrollWidth > innerWidth'); },
       /** The element's box in CSS pixels: { x, y, width, height }. */
-      async rect(sel) { return page.eval(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`); },
+      async rect(sel) {
+        const r = await page.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; })()`);
+        if (!r) throw new Error(`nothing on the page matches ${sel}`);
+        return r;
+      },
       async mouse(type, x, y, extra = {}) { at(x, y); await send('Input.dispatchMouseEvent', { type, x, y, button: 'left', buttons: type === 'mouseReleased' ? 0 : 1, clickCount: 1, ...extra }); },
-      async click(x, y) { await page.mouse('mousePressed', x, y); await page.mouse('mouseReleased', x, y); },
+      async click(x, y) { await page.mouse('mouseMoved', x, y, { buttons: 0 }); await page.mouse('mousePressed', x, y); await page.mouse('mouseReleased', x, y); },
+      /** Scrolls the element into view (unless it is in a scrolling list, which scrolls itself) and clicks its middle. */
+      async clickOn(sel, settle = 150) {
+        await page.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (e && !e.closest('[role=listbox]')) e.scrollIntoView({ block: 'center' }); })()`);
+        const r = await page.rect(sel);
+        await page.click(r.x + r.width / 2, r.y + r.height / 2);
+        await sleep(settle);
+      },
       async drag(x0, y0, x1, y1, steps = 12, ms = 16) {
         await page.mouse('mousePressed', x0, y0);
         for (let i = 1; i <= steps; i++) { await page.mouse('mouseMoved', x0 + ((x1 - x0) * i) / steps, y0 + ((y1 - y0) * i) / steps); await sleep(ms); }
@@ -112,13 +188,23 @@ export async function openPage({ phone = false } = {}) {
       },
       /** A wheel or two-finger trackpad turn; deltaY < 0 zooms in on the map. */
       async wheel(x, y, deltaX, deltaY, modifiers = 0) { at(x, y); await send('Input.dispatchMouseEvent', { type: 'mouseWheel', x, y, deltaX, deltaY, modifiers }); },
-      async key(key, code = key, keyCode = 0) {
-        for (const type of ['keyDown', 'keyUp']) await send('Input.dispatchKeyEvent', { type, key, code, windowsVirtualKeyCode: keyCode });
+      /** Types into the focused element, one character at a time, as a reader would. */
+      async type(text, ms = 40) { for (const ch of text) { await send('Input.insertText', { text: ch }); await sleep(ms); } await sleep(150); },
+      /** Presses and releases a key by name (Enter, Escape, Tab, ArrowDown, …, or a letter); `modifiers` as CDP's (1 Alt, 2 Ctrl, 4 Meta, 8 Shift). */
+      async key(key, { modifiers = 0, settle = 120 } = {}) {
+        const keyCode = KEYS[key] ?? key.toUpperCase().charCodeAt(0);
+        const name = key === 'Space' ? ' ' : key;
+        for (const type of ['keyDown', 'keyUp']) {
+          await send('Input.dispatchKeyEvent', { type, key: name, code: key.length === 1 ? `Key${key.toUpperCase()}` : key, windowsVirtualKeyCode: keyCode, nativeVirtualKeyCode: keyCode, modifiers,
+            ...(type === 'keyDown' && key === 'Enter' ? { text: '\r' } : {}) });
+        }
+        await sleep(settle);
       },
     };
     return page;
   } catch (e) { await close(); throw e; }
 }
+// ── End of the shared part. ──
 
 /**
  * Serves dist/, opens a page and runs fn(page, url), closing both afterwards
