@@ -310,7 +310,8 @@ function readHash() {
 }
 function applyHash({ now = false } = {}) {
   const { t, who } = readHash();
-  const v = t == null ? battle.start : t;
+  // An address outside the battle (#/t/08:30 when it begins at 21:00) opens at its nearer end.
+  const v = t == null ? battle.start : Math.min(battle.end, Math.max(battle.start, t));
   // A jump: no spin, so the moment there frames the map at once.
   dial.setValue(v, { animate: false });
   setTime(v);
