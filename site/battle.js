@@ -185,7 +185,10 @@ playBtn.addEventListener('click', () => setPlaying(!playing));
 $('dial').addEventListener('pointerdown', () => { if (playing) setPlaying(false); });
 $('dial').addEventListener('keydown', () => { if (playing) setPlaying(false); });
 
-// Following someone.
+// Following someone: close in (about 3 km across a desktop map), or, for someone in the air or taking off
+// within half an hour, wide enough (about 45 km) to see where they are flying. Closer in by hand stays closer.
+const FOLLOW = 0.28, FOLLOW_AIR = 0.02;   // px per metre
+const flies = (p, m) => p.track.some((q, k) => q.with && UNIT_TYPES[unitsById.get(q.with)?.type]?.kind === 'air' && q.m <= m + 30 && (p.track[k + 1]?.m ?? Infinity) >= m);
 function follow(id, { now = false } = {}) {
   followed = battle.people.some((p) => p.id === id) ? id : null;
   if (id && !followed) console.warn(`follow: nobody with the id ${id} in this battle`);   // a stale link, or a check driving the wrong battle
@@ -194,7 +197,7 @@ function follow(id, { now = false } = {}) {
   if (followed) {
     // Where they are at the time shown (before they come on the field, where they first appear).
     const p = battle.people.find((q) => q.id === followed);
-    cam.follow(() => personAt(p, Math.max(m, p.track[0].m), unitsById)?.at, Math.max(cam.scale, 0.28), now);
+    cam.follow(() => personAt(p, Math.max(m, p.track[0].m), unitsById)?.at, Math.max(cam.scale, flies(p, m) ? FOLLOW_AIR : FOLLOW), now);
     cam.byHand = true;
   } else cam.unfollow();
   draw();

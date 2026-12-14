@@ -25,7 +25,9 @@ What a battle site shows:
   or aboard ship) is no longer drawn. Where a unit went in the last half hour
   trails behind it, with chevrons while it moves.
 - **The people**: follow anyone and the map keeps them at its centre and
-  lists what happened to them; drag the map to let go.
+  lists what happened to them; zoom as you like while following, drag the
+  map to let go. Someone in the air is followed wide (about 45 km across),
+  everyone else close (about 3 km).
 - **Time without steps**: World at War's dial, turning smoothly through the
   battle; drag it, flick it, swipe it, or play the battle. A battle that runs
   past midnight gives the date with the time ("15:25, 3 July"), and the dial
