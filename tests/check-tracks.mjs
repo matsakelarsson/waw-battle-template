@@ -50,6 +50,10 @@ test('tools/research/tracks.mjs: p and n times land on the days either side, acr
   assert.equal(T.stamp(T.minutes('p23:30')), '1700-11-30T23:30');
   assert.equal(T.stamp(T.minutes('08:05')), '1700-12-01T08:05');
   assert.equal(T.stamp(T.minutes('n00:10')), '1700-12-02T00:10');
+  assert.equal(T.stamp(T.minutes('n305:01')), '1700-12-04T05:01');
+  assert.equal(T.stamp(T.minutes('p223:00')), '1700-11-29T23:00');
+  assert.throws(() => T.minutes('2:00x'));
+  for (const t of ['p223:00', 'p23:30', '08:05', 'n00:10', 'n305:01']) assert.equal(T.time(T.minutes(t)), t);
 });
 
 test('allies are friends; aircraft fly fast and over anything; ships keep to 700 m/min', async () => {

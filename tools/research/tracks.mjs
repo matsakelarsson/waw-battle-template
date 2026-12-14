@@ -1,7 +1,8 @@
 // What a battle's research/units.mjs builds its units and people with, and the
 // printer that turns them into battle.yaml's YAML. Places are metres east (x)
 // and north (y) of an origin; times are "HH:MM" on the battle's main day,
-// "pHH:MM" on the day before, "nHH:MM" on the day after.
+// "pHH:MM" on the day before, "nHH:MM" on the day after, and "n2HH:MM",
+// "n3HH:MM" (or "p2HH:MM") further on (or back).
 //
 //   import { tracks } from '../tools/research/tracks.mjs';
 //   const T = tracks({ origin: [28.1655, 59.3856], kx, ky, day: '1700-11-30' });
@@ -27,10 +28,13 @@ export const DEPLOY = 4;
 const warn = (m) => process.stderr.write(m + '\n');
 
 export function tracks({ origin, kx, ky, day }) {
-  const minutes = (s) => { const k = s[0] === 'p' ? -1 : s[0] === 'n' ? 1 : 0, [h, m] = s.replace(/^[pn]/, '').split(':'); return +h * 60 + +m + k * 1440; };
+  // "n305:01": a day count after p or n wants the hours in two digits.
+  const minutes = (s) => { const d = /^([pn])(\d)(\d{2}):(\d{2})$/.exec(s) || /^([pn]?)()(\d{1,2}):(\d{2})$/.exec(s); if (!d) throw new Error(`not a time: ${s}`); const k = (d[1] === 'p' ? -1 : d[1] === 'n' ? 1 : 0) * (d[2] ? +d[2] : 1); return +d[3] * 60 + +d[4] + k * 1440; };
   const hhmm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
   const inDay = (m) => ((m % 1440) + 1440) % 1440;
   const stamp = (m) => `${dayAfter(day, Math.floor(m / 1440))}T${hhmm(inDay(m))}`;
+  /** Minutes from midnight of the main day as a time to write ("n2" + "05:01"), to the nearest minute. */
+  const time = (m) => { m = Math.round(m); const d = Math.floor(m / 1440), n = Math.abs(d); return `${d < 0 ? 'p' : d > 0 ? 'n' : ''}${n > 1 ? n : ''}${hhmm(inDay(m))}`; };
   const LL = ([x, y]) => [origin[0] + x / kx, origin[1] + y / ky];
   const M = ([lon, lat]) => [(lon - origin[0]) * kx, (lat - origin[1]) * ky];
   const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -91,5 +95,5 @@ export function tracks({ origin, kx, ky, day }) {
     warn(`${units.length} units, ${people.length} people${extra}`);
   }
 
-  return { minutes, hhmm, stamp, LL, M, dist, bearing, add, units, people, U, P, unit, where, ev, print };
+  return { minutes, hhmm, stamp, time, LL, M, dist, bearing, add, units, people, U, P, unit, where, ev, print };
 }
