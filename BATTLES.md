@@ -47,6 +47,18 @@ for whoever makes the next one.
 
 ## Making a battle
 
+Every battle, sea battle and siege World at War marks has an id waiting
+(its `data/battle-list.json`; CONTENT_GUIDE, "Battles"), and anyone can claim
+one with World at War's "Claim a battle" issue form. The owner accepts a
+claim with World at War's `node tools/new-battle.mjs <issue>`, which does
+steps 1 and 4 below (the repository, Pages, its settings and description),
+starts `battle.yaml` with the battle's id, name, war and step, and invites
+the claimant with write access. The claimant then does steps 2 and 3 on a
+branch and opens pull requests, each built and checked before it is merged;
+when the battle is done, the owner does step 5 by taking `status: building`
+out of its entry. The [World at War plugin for Claude Code](https://github.com/matsakelarsson/waw-claude-plugin)
+walks a claimant through claiming and building. The owner making a battle alone does all five:
+
 1. On GitHub, open `matsakelarsson/waw-battle-template`, choose **Use this
    template**, and name the repository `waw-battle-<id>`, public.
 2. Clone it, `npm install`, and replace `battle.yaml` with the battle
