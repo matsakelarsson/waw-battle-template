@@ -21,7 +21,11 @@ export function personAt(person, m, unitsById) {
   if (!s) return null;
   const p = tr[s.i], q = tr[s.i + 1];
   if (!q || (!p.with && !q.with)) return s;
-  const a = place(p, m), b = place(q, m), d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  const a = place(p, m), b = place(q, m);
+  // Aboard a ship or an aircraft no one rides off: they stay aboard until it brings them near their next place
+  // (a plane landing on its carrier, a boat across to another ship), so the way left is measured on arrival.
+  const aboard = p.with && ['ship', 'air'].includes(UNIT_TYPES[unitsById.get(p.with)?.type]?.kind);
+  const [ea, eb] = aboard ? [place(p, q.m), place(q, q.m)] : [a, b], d = Math.hypot(eb[0] - ea[0], eb[1] - ea[1]);
   const ride = Math.min(q.m - p.m, Math.max(3, d / RIDE)), f = Math.max(0, Math.min(1, (m - (q.m - ride)) / ride));
   return { ...s, at: [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f], moving: f > 0 && f < 1 };
 }

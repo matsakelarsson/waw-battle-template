@@ -247,6 +247,18 @@ test('someone riding with a unit stays with it, then rides to their next place i
   assert.deepEqual(personAt(p, 100, units).at, [2000, 0]);
 });
 
+test('aboard an aircraft or a ship someone stays aboard until it brings them near their next place', async () => {
+  const { personAt } = await import('../site/people.js');
+  // A plane flies 100 km back to its carrier, which steams 10 km meanwhile, and lands at 100.
+  const units = new Map([
+    ['plane', { id: 'plane', type: 'aircraft', track: [{ m: 0, at: [-100000, 0] }, { m: 100, at: [10000, 0] }] }],
+    ['ship', { id: 'ship', type: 'carrier', track: [{ m: 0, at: [0, 0] }, { m: 100, at: [10000, 0] }] }],
+  ]);
+  const p = { track: [{ m: 0, with: 'plane' }, { m: 100, with: 'ship' }] };
+  assert.deepEqual(personAt(p, 50, units).at, [-45000, 0]);   // with the plane, not crawling toward the ship
+  assert.deepEqual(personAt(p, 100, units).at, [10000, 0]);
+});
+
 test('places are found in a moment by name, part of a name, a leading "the" and aliases', () => {
   const features = [
     { kind: 'earthwork', name: 'Redoubt No. 1 (Canrobert\'s Hill)', lines: [[[0, 0], [10, 10]]], aliases: ['No. 1'] },
