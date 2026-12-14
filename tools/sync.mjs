@@ -28,7 +28,7 @@ const HERE = resolve(fileURLToPath(new URL('..', import.meta.url)));
 // This script runs from the template, or from a battle's copy of it.
 const TEMPLATE = process.env.WAW_TEMPLATE ? resolve(process.env.WAW_TEMPLATE)
   : basename(HERE) === 'waw-battle-template' ? HERE : resolve(HERE, '../waw-battle-template');
-const COPY = ['site', 'tools', 'tests', '.githooks', '.github/workflows/pages.yml', 'package.json', 'package-lock.json', 'BATTLES.md', 'LICENSE', '.gitignore'];
+const COPY = ['site', 'tools', 'tests', '.githooks', '.github/workflows/pages.yml', 'package.json', 'package-lock.json', 'BATTLES.md', 'LICENSE', 'NOTICE.md', '.gitignore'];
 const isBattle = (dir) => existsSync(join(dir, 'battle.yaml')) && resolve(dir) !== TEMPLATE;
 // community/<path> is written to <path> in each battle (community/README.md says how).
 const COMMUNITY = 'community', FORMS = '.github/ISSUE_TEMPLATE';

@@ -66,5 +66,6 @@ Security problems are reported privately ([SECURITY.md](SECURITY.md)).
 
 ## Licence
 
-GNU GPL v3.0, as World at War. By submitting a contribution you agree that it
-is licensed under the same terms.
+GNU GPL v3.0, as World at War, with the attribution terms in
+[NOTICE.md](NOTICE.md). By submitting a contribution you agree that it is
+licensed under the same terms.

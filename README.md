@@ -244,4 +244,7 @@ security problems are reported privately ([SECURITY.md](SECURITY.md)).
 
 ## Licence
 
-GPL-3.0 (LICENSE), as World at War, whose code the site shares.
+GPL-3.0 (LICENSE), as World at War, whose code the site shares, with the same
+attribution terms (NOTICE.md, synced into every battle): every copy shows
+"Based on World at War by Mats Larsson" with a link, and changed versions say
+so.

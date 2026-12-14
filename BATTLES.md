@@ -42,7 +42,7 @@ for whoever makes the next one.
 - Units are drawn to scale and never smaller than can be seen, in NATO-style
   marks, so that formations read at a glance; people are ringed marks with
   their initials.
-- Licence GPL-3.0, as World at War.
+- Licence GPL-3.0, as World at War, with its attribution terms (NOTICE.md).
 - The text is in English; there are no translations.
 
 ## Making a battle
