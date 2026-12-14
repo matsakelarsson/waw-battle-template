@@ -101,20 +101,28 @@ export async function openPage({ phone = false } = {}) {
       else if (msg.method === 'Log.entryAdded' && p.entry.level === 'error') errors.push(`${p.entry.text} ${p.entry.url || ''}`.trim());
       else if (msg.method === 'Network.requestWillBeSent') loading.add(p.requestId);
       else if (msg.method === 'Network.loadingFinished' || msg.method === 'Network.loadingFailed') loading.delete(p.requestId);
+      // A worker reports its own loads (its script among them) and errors: listen to it as to the
+      // page. Each new target waits (setAutoAttach below) until that is set up, then runs.
+      else if (msg.method === 'Target.attachedToTarget') {
+        const s = p.sessionId, domains = p.targetInfo.type === 'worker' ? ['Runtime', 'Log', 'Network'] : [];
+        Promise.all(domains.map((d) => send(`${d}.enable`, {}, s))).catch(() => {})
+          .then(() => send('Runtime.runIfWaitingForDebugger', {}, s)).catch(() => {});
+      }
     };
     ws.onclose = () => {
       closed = true;
       for (const { j, timer } of pending.values()) { clearTimeout(timer); j(new Error('the browser went away')); }
       pending.clear();
     };
-    const send = (method, params = {}) => new Promise((r, j) => {
+    const send = (method, params = {}, sessionId = undefined) => new Promise((r, j) => {
       if (closed) { j(new Error('the browser went away')); return; }
       const n = ++id;
       const timer = setTimeout(() => { pending.delete(n); j(new Error(`${method} took over ${CALL_TIMEOUT / 1000} s`)); }, CALL_TIMEOUT);
       pending.set(n, { r, j, method, timer });
-      ws.send(JSON.stringify({ id: n, method, params }));
+      ws.send(JSON.stringify({ id: n, method, params, sessionId }));
     });
     await Promise.all(['Runtime', 'Log', 'Page', 'Network'].map((d) => send(`${d}.enable`)));
+    await send('Target.setAutoAttach', { autoAttach: true, waitForDebuggerOnStart: true, flatten: true });
     await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: mobile ? 2 : 1, mobile });
     if (mobile) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
     // Coordinates are CSS pixels; a NaN would come back as CDP's bare "Invalid parameters".
