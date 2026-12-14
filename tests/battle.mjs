@@ -328,3 +328,8 @@ test('carriers and submarines are ships; runways and islands are features', asyn
   assert.deepEqual(TERRAIN_KINDS.runway, ['line']);
   assert.deepEqual(TERRAIN_KINDS.island, ['label']);
 });
+
+test('a ship out of action but afloat is disabled, and compiles', async () => {
+  const { UNIT_STATES } = await import('../site/lists.js');
+  assert.ok(UNIT_STATES.includes('disabled'));
+});

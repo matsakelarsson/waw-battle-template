@@ -20,6 +20,7 @@ What a battle site shows:
   for foot, a slash for horse, a dot for guns) and their size above; ships as
   hulls (a carrier as its flight deck and island, a submarine as a slim hull),
   aircraft as planes. Engaged units are hatched (ships flash along their broadsides), routed ones broken up,
+  disabled ones (a ship dead in the water or abandoned, not yet sunk) pale with a broken outline,
   destroyed ones left as an outline, captured ones pale with a cross; one gone from the field (marched off,
   or aboard ship) is no longer drawn. Where a unit went in the last half hour
   trails behind it, with chevrons while it moves.
@@ -119,7 +120,7 @@ are Julian, as historians give them, later ones Gregorian.
   side from then on (a contingent changing sides in the battle): it is drawn
   in that side's ink and checked as that side's. `facing` is degrees clockwise from north; without
   it a unit faces the way it moves. A `state` (`formed`, `moving`, `engaged`,
-  `routed`, `destroyed`, `captured`, `gone`) lasts until a later point changes it, but
+  `routed`, `disabled`, `destroyed`, `captured`, `gone`) lasts until a later point changes it, but
   `frontage_m` and `depth_m` hold only at their point (one left out is the
   type's default); a unit
   is not drawn from a `gone` point on (it marched off the field or went aboard

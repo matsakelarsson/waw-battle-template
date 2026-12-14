@@ -96,3 +96,16 @@ test('a unit that goes over to the other side is checked as its new side from th
   b.units[1].track[0].side = 'x';
   assert.equal(checkTracks(b).findings.some((f) => f.key === 'close a × b'), false);
 });
+
+test('tools/research/tracks.mjs prints named: false for a unit drawn without its name', async () => {
+  const { tracks } = await import('../tools/research/tracks.mjs');
+  const T = tracks({ origin: [28, 59], kx: 57000, ky: 111000, day: '1700-12-01' });
+  T.U('a', 'x', 'A', '', 'ship', null, null, null, [['08:00', [0, 0], 0, 10, 50, 'moving'], ['09:00', [1000, 0], 0, 10, 50, 'moving']]).named = false;
+  T.U('b', 'x', 'B', 'B', 'ship', null, null, null, [['08:00', [0, 500], 0, 10, 50, 'moving']]);
+  const log = console.log, err = process.stderr.write; let out = '';
+  console.log = (s) => { out += s; }; process.stderr.write = () => true;
+  try { T.print(); } finally { console.log = log; process.stderr.write = err; }
+  const { units } = JSON.parse(out);
+  assert.match(units, /id: a\n {4}side: x\n {4}name: "A"\n {4}short: ""\n {4}named: false\n/);
+  assert.equal(units.match(/named: false/g).length, 1);
+});

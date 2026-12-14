@@ -138,6 +138,7 @@ header#top .iconbtn { box-shadow: none; }
 .st-engaged { background: repeating-linear-gradient(-60deg, var(--ink-none) 0 3px, var(--surface) 3px 4.5px); border-top: 2px dotted var(--gold-fill); }
 .st-routed { opacity: 0.6; background: linear-gradient(90deg, var(--ink-none) 0 30%, transparent 30% 40%, var(--ink-none) 40% 65%, transparent 65% 75%, var(--ink-none) 75%); }
 .st-destroyed { background: none; border: 1.5px dashed var(--ink-none); }
+.st-disabled { width: 22px; height: 12px; background: color-mix(in oklab, var(--ink-none) 50%, transparent); border: 1px dashed var(--ink); box-sizing: border-box; }
 .st-captured { width: 22px; height: 12px; opacity: 0.6; background: linear-gradient(to top right, transparent 45%, var(--ink) 45% 55%, transparent 55%), linear-gradient(to bottom right, transparent 45%, var(--ink) 45% 55%, transparent 55%), color-mix(in oklab, var(--ink-none) 50%, transparent); }
 .keynote { font-size: 0.8rem; color: var(--muted); margin: 6px 0 0; }
 .notes { margin-top: 18px; font-size: 0.875rem; }

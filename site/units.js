@@ -5,7 +5,7 @@
 // (a carrier its flight deck and island, a submarine a slim hull); aircraft
 // are a plane. What a unit is doing shows in how it is drawn: hatched
 // while engaged (a ship flashing along its broadsides), broken and fading when
-// routed, an outline when destroyed, pale with a cross when captured, and not
+// routed, pale with a broken outline when disabled, an outline when destroyed, pale with a cross when captured, and not
 // at all once gone from the field.
 import { pathUntil, sideAt, trackAt } from './battle-time.js';
 import { ECHELONS, UNIT_TYPES } from './lists.js';
@@ -111,7 +111,7 @@ function drawUnit(ctx, p, col, color, focused, m) {
   ctx.save();
   ctx.translate(x, y);
   ctx.rotate((s.facing * Math.PI) / 180);   // the block's "up" is the way it faces
-  ctx.globalAlpha = state === 'destroyed' ? 0.35 : state === 'routed' ? 0.6 : state === 'captured' ? 0.45 : 1;
+  ctx.globalAlpha = state === 'destroyed' ? 0.35 : state === 'routed' ? 0.6 : state === 'captured' ? 0.45 : state === 'disabled' ? 0.5 : 1;
   if (kind === 'land') {
     if (state === 'routed') {
       // Broken: the block in pieces, drifting apart.
@@ -128,7 +128,7 @@ function drawUnit(ctx, p, col, color, focused, m) {
       }
       ctx.fillRect(-w / 2, -d / 2, w, d);
       ctx.globalAlpha = state === 'destroyed' ? 0.5 : 1;
-      ctx.strokeStyle = state === 'destroyed' ? color : col.surface; ctx.lineWidth = 1; ctx.setLineDash(state === 'destroyed' ? [2, 2] : []);
+      ctx.strokeStyle = state === 'destroyed' ? color : state === 'disabled' ? col.ink : col.surface; ctx.lineWidth = 1; ctx.setLineDash(state === 'destroyed' || state === 'disabled' ? [2, 2] : []);
       ctx.strokeRect(-w / 2, -d / 2, w, d); ctx.setLineDash([]);
       // The front: a heavier edge on the side it faces.
       ctx.strokeStyle = state === 'destroyed' ? color : col.ink; ctx.lineWidth = 2;
@@ -163,12 +163,14 @@ function drawUnit(ctx, p, col, color, focused, m) {
       // A submarine: a slim hull, round at both ends.
       ctx.ellipse(0, 0, w / 2, d / 2, 0, 0, Math.PI * 2);
     } else { ctx.moveTo(0, -d / 2); ctx.quadraticCurveTo(w / 2, -d / 6, w / 2, d / 2); ctx.lineTo(-w / 2, d / 2); ctx.quadraticCurveTo(-w / 2, -d / 6, 0, -d / 2); ctx.closePath(); }
-    if (state !== 'destroyed') ctx.fill(); ctx.stroke();
+    if (state !== 'destroyed') ctx.fill();
+    // Disabled: pale, with a broken outline in ink.
+    if (state === 'disabled') { ctx.save(); ctx.globalAlpha = 0.9; ctx.strokeStyle = col.ink; ctx.setLineDash([2, 1.5]); ctx.stroke(); ctx.restore(); } else ctx.stroke();
     if (g === 'deck' && state !== 'destroyed') {
       // The deck's centre line, and the island on the starboard side.
       ctx.globalAlpha *= 0.8; ctx.beginPath(); ctx.moveTo(0, -d / 2 + w * 0.8); ctx.lineTo(0, d / 2 - 2); ctx.stroke();
       ctx.fillStyle = col.surface; ctx.fillRect(w / 2 - Math.max(1.5, w * 0.22), -d * 0.12, Math.max(1.5, w * 0.22), Math.max(3, d * 0.14));
-      ctx.fillStyle = color; ctx.globalAlpha = state === 'captured' ? 0.45 : 1;
+      ctx.fillStyle = color; ctx.globalAlpha = state === 'captured' ? 0.45 : state === 'disabled' ? 0.5 : 1;
     }
     if (g === 'submarine' && state !== 'destroyed') { ctx.fillStyle = col.surface; ctx.fillRect(-Math.max(1, w * 0.15), -d * 0.12, Math.max(2, w * 0.3), Math.max(3, d * 0.18)); ctx.fillStyle = color; }
     if (state === 'engaged') {

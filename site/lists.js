@@ -41,8 +41,10 @@ export const ECHELONS = {
  * What a unit may be doing; each is drawn differently, and a unit `gone` from
  * the field (marched off, or aboard ship) is not drawn. `captured`: taken by
  * the enemy (a ship that struck its colours, troops that laid down their arms).
+ * `disabled`: out of the fight but still there (a ship dead in the water,
+ * burning or abandoned, that has not yet sunk).
  */
-export const UNIT_STATES = ['formed', 'moving', 'engaged', 'routed', 'destroyed', 'captured', 'gone'];
+export const UNIT_STATES = ['formed', 'moving', 'engaged', 'routed', 'disabled', 'destroyed', 'captured', 'gone'];
 
 /** What can happen to a person. */
 export const PERSON_EVENTS = ['wounded', 'killed', 'captured', 'command', 'arrives', 'leaves', 'action'];

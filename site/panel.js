@@ -71,7 +71,8 @@ export function renderLegend(battle) {
   const sides = battle.sides.map((s) => `<li><span class="sw" style="background: var(--ink-${esc(s.ink)})"></span>${esc(s.name)}</li>`).join('');
   const kinds = types.map((t) => `<li>${typeSwatch(t)}${esc(t[0].toUpperCase() + t.slice(1))}</li>`).join('');
   const states = '<li><span class="st-engaged" aria-hidden="true"></span>Engaged</li><li><span class="st-routed" aria-hidden="true"></span>Routed</li><li><span class="st-destroyed" aria-hidden="true"></span>Destroyed</li>'
-    + (battle.units.some((u) => u.track.some((p) => p.state === 'captured')) ? '<li><span class="st-captured" aria-hidden="true"></span>Taken by the enemy</li>' : '');
+    + (battle.units.some((u) => u.track.some((p) => p.state === 'captured')) ? '<li><span class="st-captured" aria-hidden="true"></span>Taken by the enemy</li>' : '')
+    + (battle.units.some((u) => u.track.some((p) => p.state === 'disabled')) ? '<li><span class="st-disabled" aria-hidden="true"></span>Out of action</li>' : '');
   const g = battle.terrain.ground, groundKinds = [...new Set([g.default?.kind, ...g.areas.map((a) => a.kind)].filter(Boolean))];
   const ground = groundKinds.length ? `<h3>The ground</h3><ul class="groundkeys">${groundKinds.map((k) => {
     const text = k === g.default?.kind ? g.default.text : GROUND_KINDS[k].text;

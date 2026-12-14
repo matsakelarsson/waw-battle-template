@@ -15,6 +15,7 @@
 //     [ev('15:32', 'action', 'Falls into a ditch.', [-90, 1480])], 'charles-xii');   // last: World at War commander id, if any
 //   T.print({ wet: 'research/downloads' });   // to stdout: JSON { units, people } of YAML text
 //
+// A unit given `named = false` (u.named, after U()) is printed with `named: false`.
 // The printer carries a frontage or depth left null on from the point before;
 // when a column becomes a line (or back) it puts in a point DEPLOY minutes
 // from the change; `formed` with the next point over 60 m off becomes
@@ -61,7 +62,7 @@ export function tracks({ origin, kx, ky, day }) {
     const fmt = ([lon, lat]) => `[${lon.toFixed(5)}, ${lat.toFixed(5)}]`;
     const out = [];
     for (const u of units) {
-      out.push(`  - id: ${u.id}\n    side: ${u.side}\n    name: ${JSON.stringify(u.name)}\n    short: ${JSON.stringify(u.short)}\n    type: ${u.type}\n    echelon: ${u.echelon}\n    strength: ${u.strength}${u.commander ? `\n    commander: ${u.commander}` : ''}\n    track:`);
+      out.push(`  - id: ${u.id}\n    side: ${u.side}\n    name: ${JSON.stringify(u.name)}\n    short: ${JSON.stringify(u.short)}${u.named === false ? '\n    named: false' : ''}\n    type: ${u.type}\n    echelon: ${u.echelon}\n    strength: ${u.strength}${u.commander ? `\n    commander: ${u.commander}` : ''}\n    track:`);
       let fr = null, d = null;
       const pts = u.pts.map(([t, at, facing, f, dd, state, note, strength, side]) => { if (f != null) fr = f; if (dd != null) d = dd; return { m: minutes(t), at, facing, fr, d, state, note, strength, side }; });
       const all = [];
