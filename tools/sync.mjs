@@ -6,6 +6,9 @@
 //   node tools/sync.mjs ../waw-battle-lutzen-1632   copy into one battle (run from the template)
 //   node tools/sync.mjs --all                       copy into every battle next to the template,
 //                                                   then test and build each
+//   node tools/sync.mjs --all --commit "<message>"  and in each that passed, commit the template's
+//                                                   files (only those) with the message as given
+//                                                   (trailers included), and push
 //   node tools/sync.mjs --check [--staged] [battle]  exit 1 if the battle (default: this repository)
 //                                                   differs from the template's working tree;
 //                                                   --staged: what is staged in the battle
@@ -79,17 +82,31 @@ if (args[0] === '--check') {
     process.exit(1);
   }
 } else if (args[0] === '--all') {
+  const ci = args.indexOf('--commit'), message = ci >= 0 ? args[ci + 1] : null;
+  if (ci >= 0 && !message?.trim()) { console.error('usage: node tools/sync.mjs --all [--commit "<message>"]'); process.exit(2); }
   const parent = dirname(TEMPLATE);
   const battles = readdirSync(parent).filter((d) => d.startsWith('waw-battle-')).map((d) => join(parent, d)).filter(isBattle);
   let failed = 0;
   for (const target of battles) {
     await sync(target);
+    let ok = true;
     for (const cmd of [['npm', 'test'], ['npm', 'run', 'build']]) {
       try { execFileSync(cmd[0], cmd.slice(1), { cwd: target, stdio: 'pipe' }); }
-      catch (e) { failed++; console.error(`  ${cmd.join(' ')} failed in ${basename(target)}:\n${String(e.stdout).slice(-2000)}${String(e.stderr).slice(-2000)}`); }
+      catch (e) { ok = false; failed++; console.error(`  ${cmd.join(' ')} failed in ${basename(target)}:\n${String(e.stdout).slice(-2000)}${String(e.stderr).slice(-2000)}`); }
     }
+    if (!message || !ok) continue;
+    // Only the template's files: whatever else the battle has in hand stays out of the commit.
+    const git = (...a) => execFileSync('git', ['-C', target, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] }).trim();
+    git('add', '-A', '--', ...COPY.filter((p) => existsSync(join(target, p)) || staged(target, p).length));
+    if (!git('diff', '--cached', '--name-only')) { console.log(`  ${basename(target)}: nothing to commit`); continue; }
+    try {
+      git('commit', '-q', '-m', message);
+      git('push', '-q');
+      const left = git('status', '--short').split('\n').filter(Boolean).length;
+      console.log(`  ${basename(target)}: ${git('rev-parse', '--short', 'HEAD')} pushed${left ? `; ${left} other change(s) left uncommitted` : ''}`);
+    } catch (e) { failed++; console.error(`  commit or push failed in ${basename(target)}:\n${String(e.stderr ?? e).slice(-2000)}`); }
   }
-  console.log(`${battles.length} battles synced${failed ? `, ${failed} failures` : ', tested and built'}; look at each diff, then commit and push each`);
+  console.log(`${battles.length} battles synced${failed ? `, ${failed} failures` : message ? ', tested, built, committed and pushed; watch them with node tools/deploy-watch.mjs --all' : ', tested and built'}${message ? '' : '; look at each diff, then commit and push each (or rerun with --commit)'}`);
   process.exit(failed ? 1 : 0);
 } else if (args[0] && isBattle(resolve(args[0]))) {
   await sync(resolve(args[0]));

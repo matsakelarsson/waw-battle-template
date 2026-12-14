@@ -3,10 +3,11 @@
 //
 // As a command, screenshots, each at a deep link:
 //
-//   node tools/probe.mjs [--phone] [--dark] [--at lon,lat,km] '#/t/10:00' out.png ['#/t/11:10' out2.png …]
+//   node tools/probe.mjs [--phone] [--dark] [--at lon,lat,km | --on unit[,km]] '#/t/10:00' out.png ['#/t/11:10' out2.png …]
 //
 // --phone is 390×844 with touch, --dark the dark theme, --at frames a place
-// km wide. It serves dist/ itself, prints the page's errors, exits 1 on any,
+// km wide, --on frames a unit where it is drawn at each shot's time (5 km
+// wide unless given). Each shot is framed anew. It serves dist/ itself, prints the page's errors, exits 1 on any,
 // and closes the browser and server whatever happens.
 //
 // As a library, for a scripted check (drag the dial, follow someone, time frames):
@@ -144,16 +145,23 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // --at lon,lat,km: three numbers, the last above 0.
   const atIndex = args.indexOf('--at'), at = atIndex >= 0 ? args.splice(atIndex, 2)[1] : null;
   const parts = at?.split(',') ?? [], place = parts.map((p) => (p.trim() === '' ? NaN : Number(p)));
-  const badPlace = atIndex >= 0 && (place.length !== 3 || !place.every(Number.isFinite) || place[2] <= 0);
+  // --on unit[,km]: a unit's id, and a width above 0.
+  const onIndex = args.indexOf('--on'), on = onIndex >= 0 ? args.splice(onIndex, 2)[1] ?? '' : null;
+  const [onId, onKm = '5'] = on?.split(',') ?? [], km = Number(onKm);
+  const badPlace = (atIndex >= 0 && (place.length !== 3 || !place.every(Number.isFinite) || place[2] <= 0)) || (onIndex >= 0 && (!onId || !(km > 0))) || (atIndex >= 0 && onIndex >= 0);
   // Every flag comes once, before the shots: a second --at would be taken for a shot and written as a file.
   if (!args.length || args.length % 2 || badPlace || args.some((x) => x.startsWith('--'))) {
-    console.error("usage: node tools/probe.mjs [--phone] [--dark] [--at lon,lat,km] '#/t/10:00' out.png ['#/t/11:10' out2.png …]");
+    console.error("usage: node tools/probe.mjs [--phone] [--dark] [--at lon,lat,km | --on unit[,km]] '#/t/10:00' out.png ['#/t/11:10' out2.png …]");
     process.exit(2);
   }
   const errors = await withSite({ phone }, async (page, url) => {
     for (let k = 0; k < args.length; k += 2) {
       await page.go(url(args[k], { theme: dark ? 'dark' : 'light' }));
       if (at) { await page.eval(`battleDebug.go(${place.join(',')})`); await sleep(1500); }
+      if (on) {
+        if (!(await page.eval(`battleDebug.on(${JSON.stringify(onId)}, ${km})`))) { page.errors.push(`--on: no unit ${onId} in this battle`); break; }
+        await sleep(1500);
+      }
       await page.shot(resolve(args[k + 1]));
       console.log(`${args[k]} → ${args[k + 1]}`);
     }

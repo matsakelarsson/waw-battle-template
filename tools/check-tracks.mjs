@@ -27,16 +27,18 @@
 // coming round on a circle tighter than half the one she turns on, or faster
 // than twice SHIP_TURN lying to, or turning more than shipReverse degrees
 // between two legs under way (a wear or a tack wants its own points), is a
-// finding.
+// finding. So is one pointing more than 45° off the way it moves for longer
+// than a turn takes: an aircraft in the air for 2 minutes, a ship moving at
+// 8 m/min or more (keeping station on a tow, too) for 20; slower is drift.
 // --summary counts the findings of each kind by unit instead of listing them.
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { AIR_RADIUS, AIR_TURN, SHIP_RADIUS, SHIP_TURN, SHIP_UNDER_WAY, airTrack, clock, minutes, projection, shipTrack } from '../site/battle-time.js';
+import { AIR_RADIUS, AIR_TURN, AIR_UNDER_WAY, SHIP_RADIUS, SHIP_TURN, SHIP_UNDER_WAY, airTrack, clock, minutes, projection, shipTrack } from '../site/battle-time.js';
 import { UNIT_TYPES } from '../site/lists.js';
 
-export const LIMITS = { closeM: 120, overlapMin: 10, fastMPerMin: 250, shipMPerMin: 700, steamMPerMin: 1150, eventM: 120, formedM: 150, stepMin: 2, shipReverse: 135 };
+export const LIMITS = { headingOff: 45, airHeadingMin: 2, shipHeadingMin: 20, shipDriftMPerMin: 8, closeM: 120, overlapMin: 10, fastMPerMin: 250, shipMPerMin: 700, steamMPerMin: 1150, eventM: 120, formedM: 150, stepMin: 2, shipReverse: 135 };
 // From 1900 warships ran on turbines: destroyers and the fastest carriers made 35 knots (1,080 m/min) and more.
 const STEAM = 1900;
 const kindOf = (type) => UNIT_TYPES[type]?.kind ?? 'land';
@@ -129,6 +131,18 @@ export function checkTracks(b, { wet = null, limits = LIMITS, allies = [] } = {}
         if (r > 2 * Math.max(TURN, ((v / R) * 180) / Math.PI)) { if (run && run.to === t - 1) { run.to = t; run.worst = Math.max(run.worst, r); } else { flush(); run = { from: t, to: t, worst: r }; } }
       }
       flush();
+      // Pointing off the way it moves, as drawn: sideways or backwards for longer than a turn onto a course takes.
+      const minV = air ? AIR_UNDER_WAY : limits.shipDriftMPerMin, minRun = air ? limits.airHeadingMin : limits.shipHeadingMin;
+      let off = null;
+      const flushOff = () => { if (off && off.to + 1 - off.from >= minRun) add('heading', `${u.id} ${hm(off.from)}`, [u.id], `points up to ${Math.round(off.worst)}° off the way it moves ${hm(off.from)}–${hm(off.to + 1)}; give its facing, or the course it keeps station on`); off = null; };
+      // The way it moves over a short stretch against its facing halfway along it (exact on a circle).
+      const dt = air ? 0.25 : 1;
+      for (let t = tr[0].m; t < tr.at(-1).m; t += dt) {
+        const p = pos(u.id, t), q = pos(u.id, t + dt), h = pos(u.id, t + dt / 2), v = Math.hypot(q.x - p.x, q.y - p.y) / dt;
+        const way = (Math.atan2(q.x - p.x, q.y - p.y) * 180) / Math.PI, d = Math.abs(((((way - h.f) % 360) + 540) % 360) - 180);
+        if (v >= minV && d > limits.headingOff && !['gone', 'destroyed'].includes(p.s)) { if (off && off.to >= t - dt - 1e-9) { off.to = t + dt - 1; off.worst = Math.max(off.worst, d); } else { flushOff(); off = { from: t, to: t + dt - 1, worst: d }; } }
+      }
+      flushOff();
       if (kindOf(u.type) === 'air') continue;
       const raw = written, sp = (a, c) => Math.hypot(c.xy[0] - a.xy[0], c.xy[1] - a.xy[1]) / Math.max(c.m - a.m, 0.5);
       const course = (a, c) => (Math.atan2(c.xy[0] - a.xy[0], c.xy[1] - a.xy[1]) * 180) / Math.PI;

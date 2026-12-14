@@ -5,7 +5,7 @@
 // ?embed=1 drops the header (World at War shows the site in an overlay);
 // ?theme=light|dark sets the theme; ?debug exposes window.battleDebug for
 // tools/probe.mjs (aim the camera at a place, time the frames).
-import { airTrack, clock, parseClock, projection, shipTrack } from './battle-time.js';
+import { airTrack, clock, parseClock, projection, shipTrack, trackAt } from './battle-time.js';
 import { UNIT_TYPES, WAW } from './lists.js';
 import { Camera, TerrainLayer, drawPlaceMark, drawTerrainLabels, mapColors, scaleBar } from './map.js';
 import { drawUnitLabels, drawUnits, placeUnits, unitAt } from './units.js';
@@ -81,6 +81,8 @@ if (debug) {
   window.battleDebug = {
     cam,
     go(lon, lat, km) { cam.go(cam.framing(proj.toXY([lon, lat]), [km * 1000, km * 700]), true); },
+    /** Frame unit `id` where it is drawn at the time shown, `km` wide; false if there is no such unit. */
+    on(id, km) { const u = unitsById.get(id), s = u && trackAt(u.track, Math.max(m, u.track[0].m)); if (!s) return false; cam.go(cam.framing(s.at, [km * 1000, km * 700]), true); return true; },
     frames() { const r = { n: debug.n, mean: debug.n ? +(debug.total / debug.n).toFixed(2) : 0, worst: +debug.worst.toFixed(2) }; Object.assign(debug, { n: 0, total: 0, worst: 0 }); return r; },
   };
 }

@@ -72,7 +72,12 @@ From a clone of the template: `node tools/sync.mjs --all` copies the site,
 tools, tests, hooks and workflow into every `../waw-battle-*` clone, then
 tests and builds each; `node tools/sync.mjs ../waw-battle-<id>` does one. It
 leaves each battle's `battle.yaml`, `terrain/`, `research/` and `README.md`
-alone. Look at each diff, then commit and push each.
+alone. Look at the diffs (`git -C ../waw-battle-<id> diff --stat`), then
+rerun it with `--commit "<message with its trailers>"`: in each battle that
+passes it commits only the synced files and pushes. `node tools/deploy-watch.mjs
+--all` then watches every battle's Pages run at once, a line each. (In zsh a
+hand-written loop's `git add $paths` does not split the list; these two save
+writing one.)
 
 Syncing points the battle's git at `.githooks/`, whose pre-commit runs
 `node tools/sync.mjs --check --staged`: a battle commit fails unless what
@@ -98,7 +103,13 @@ A finding the battle means (a surrender, horse swimming a river) goes in
 stack), not enemies. A unit's size, where its track leaves it out, is the
 one the site draws; aircraft are held to no speed, ships and landing craft to
 700 m/min (1,150 m/min, 37 knots, in a battle from 1900 on), and troops aboard
-a ship or aircraft overhead do not overlap it.
+a ship or aircraft overhead do not overlap it. Ships and aircraft are checked
+as drawn: turning faster than they can, a ship turning about between two
+legs under way, and pointing more than 45° off the way they move for longer
+than a turn takes (an aircraft 2 minutes; a ship moving 8 m/min or more, 20
+minutes; slower is drift). Below 10 m/min the site draws a ship with her
+written facing, so one keeping station on something slow (a tow) needs the
+facing of what she keeps station on written.
 Ships are checked as drawn: a ship forced round on a circle under half her
 own, or turning more than 135° between two legs under way, is a finding.
 A battle with that file has the check run by the
@@ -111,9 +122,11 @@ clean.
 both whatever happens. Screenshots at deep links:
 `node tools/probe.mjs --phone --dark --at 33.59,44.54,1.6 '#/t/10:00' out.png '#/t/11:00+1' out2.png`
 (several in one browser; `+1` is the day after the battle's first).
+`--on akagi,12` instead of `--at` frames a unit 12 km wide where it is at each
+shot's time.
 For dragging the dial, following someone, or timing frames, import
 `withSite` from it (the file's header has an example); its pages open with
-`?debug`, which gives `window.battleDebug.go(lon, lat, km)` and
+`?debug`, which gives `window.battleDebug.go(lon, lat, km)`, `.on(unit, km)` and
 `battleDebug.frames()`.
 
 ## Research
@@ -144,9 +157,65 @@ share, so that a fix reaches every battle:
 - `fetch.sh`: runs each `research/fetch.d/*.sh` in turn.
 
 A battle keeps its own `geometry.mjs`, `units.mjs`, `battle.in.yaml`, notes
-and fetch blocks.
+and fetch blocks. One that places things on a unit while still building the
+units (Midway's `research/lib.mjs`, `here()` and `shipAt()`) has its own
+helper beside `tracks.mjs`'s `where()`, which only knows units already given
+to the printer: both must place on the track as the site draws it
+(`shipTrack`, `airTrack`). Changing how units are drawn, `grep -rn
+"shipTrack\|airTrack" ../waw-battle-*/research` finds them.
 
 Write each moment from the notes, with them open, not from memory: after the
 moment's `t:` a comment names the notes it is written from
 (`- t: 1700-11-30T14:45   # chronology B10-B12`), and every number, name
 and quotation in it is in those notes. A moment without one stands out.
+
+## Gotchas
+
+What went wrong in earlier battles, and what to do instead.
+
+**Tracks**
+- A unit moves straight from one point to the next, so a unit given only
+  its morning and noon places creeps all morning: put a hold point where it
+  stays until it moves.
+- Frontage and depth blend between points: a column turning into a line
+  swells into a diamond. Put the deploy point a few minutes before the line.
+- A point without `facing` turns the unit to its next point, so a unit
+  standing for hours lies along its later retreat: carry its facing across
+  still stretches. A ship stopped without one swings to north: give a ship
+  lying to her facing.
+- A rider `with:` a unit that goes `gone` needs a `leaves` event.
+- Check leg speeds against what the sources say ("scarcely a knot and a
+  half"), not only against the check's limits.
+- Lay a wing out as one formation (an anchor, offsets along and forward) and
+  stagger the columns' departures, so they do not cross.
+- With a winding river, check every leg for a crossing, not only the points;
+  a ford's point sits on the river line.
+
+**Ground**
+- A data layer can hold one feature in many pieces (the 1829 Danube was ten):
+  take them all, not the first `.find`.
+- The sign of an outward normal, the side of a line: check by drawing.
+- A box drawn as ground shows as a rectangle: give it an irregular outline.
+- A bridge is river in `wet.bin` unless a stroke along it is cleared.
+- `research/geometry.mjs` must not parse `battle.in.yaml` as YAML: it holds
+  `@@placeholders@@`.
+- The sea's straight edges at the terrain frame's edge are the frame, not a
+  bug.
+
+**Checking in a browser**
+- `probe.mjs` serves `dist/`: rebuild before every screenshot, or it shows
+  the build before your change.
+- A suspiciously clean check is a sign of a bug in the check (a day count
+  broke across 30 November → 1 December and found nothing at all).
+- Screenshots with smoke differ between browser sessions: measure the noise
+  with a second session before reading a diff.
+- In a scripted check: `key()` needs keyCode 27 for Escape in a dialog, and
+  a button scrolled into view before it is clicked.
+- Headless drawing is software raster: judge a speed-up by JavaScript self
+  time in a profile, not by `getImageData`.
+- A canvas drawing that sets thin-line joins (bevel, butt) restores round
+  ones, or other battles' label halos change.
+
+**Research**
+- Before moving a place that looks wrong, read the note it came from (the
+  king's litter at Poltava was where its source put it).

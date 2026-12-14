@@ -109,3 +109,15 @@ test('tools/research/tracks.mjs prints named: false for a unit drawn without its
   assert.match(units, /id: a\n {4}side: x\n {4}name: "A"\n {4}short: ""\n {4}named: false\n/);
   assert.equal(units.match(/named: false/g).length, 1);
 });
+
+test('a ship keeping station on a slow tow must point along it; slower than that she drifts', () => {
+  // Ship b moves 10 m a minute north for four hours (just under way for the check, not for the site).
+  const tow = (facing, mPerMin) => {
+    const b = base(); b.units[1].type = 'ship';
+    b.units[1].track = [{ t: '1700-11-30T22:00', at: [28.2, 59.38], facing, state: 'moving' }, { t: '1700-12-01T02:00', at: [28.2, 59.38 + (240 * mPerMin) / 111320], facing, state: 'moving' }];
+    return checkTracks(b).findings.filter((f) => f.kind === 'heading');
+  };
+  assert.deepEqual(tow(90, 10).map((f) => f.key), ['heading b 22:00']);
+  assert.deepEqual(tow(0, 10), []);
+  assert.deepEqual(tow(90, 5), []);
+});
