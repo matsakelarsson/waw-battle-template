@@ -68,7 +68,10 @@ Words follow World at War's glossary. Times are local clock times,
 `"YYYY-MM-DDTHH:MM"`, all between `start` and `end`; places are `[lon, lat]`.
 A battle across the 180° meridian writes the longitudes past it on from the
 view's side, as continuous values: beside Midway (177° W), 179.5° E is
-`-180.5`.
+`-180.5`. A point far outside the view (more than its own size beyond its
+edge) is warned of, as a likely slip, except on a `water` ring that surrounds
+the whole view: the open sea round an island or a fleet, which must reach as
+far as the map can be zoomed out, or the land colour shows at its edges.
 The build rejects a key not listed below (`site/lists.js`, `KEYS`), so a
 misspelt one, or one where it does nothing, does not go unnoticed.
 A year before 1 has a minus sign and no year 0, as in World at War:

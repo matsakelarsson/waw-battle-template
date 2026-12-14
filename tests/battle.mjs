@@ -333,3 +333,17 @@ test('a ship out of action but afloat is disabled, and compiles', async () => {
   const { UNIT_STATES } = await import('../site/lists.js');
   assert.ok(UNIT_STATES.includes('disabled'));
 });
+
+test('the open sea may reach far past the view without a warning; any other far point warns', () => {
+  const sea = (ring) => ({ kind: 'water', name: 'Sea', source: 's', polygons: [ring] });
+  const b = {
+    id: 'x', name: 'X', start: '1942-06-04T09:00', end: '1942-06-04T10:00', view: { center: [-177, 30], size_km: [200, 200] },
+    sides: [{ id: 'a', name: 'A', ink: 'blue' }, { id: 'b', name: 'B', ink: 'red' }],
+    terrain: { features: [sea([[-190, 20], [-165, 20], [-165, 40], [-190, 40], [-190, 20]])] },
+    moments: [{ t: '1942-06-04T09:00', title: 'T', body: ['x'] }], sources: [{ title: 's' }],
+  };
+  const far = (r) => r.warnings.filter((w) => /well outside/.test(w));
+  assert.deepEqual(far(compileBattle(b)), []);
+  b.terrain.features[0] = sea([[-176, 30], [-170, 30], [-170, 31], [-176, 30]]);
+  assert.equal(far(compileBattle(b)).length, 1, 'a lake that does not surround the view, far off');
+});

@@ -38,6 +38,8 @@ function thin(pts, tol) {
 // they are allowed up to 360° either way.
 const isLonLat = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && Math.abs(p[0]) <= 360 && Math.abs(p[1]) <= 90;
 const ID = /^[a-z0-9][a-z0-9-]*$/;
+/** Whether point p lies inside ring (both [lon, lat]), by the even-odd rule. */
+const inRing = (p, ring) => { let c = false; for (let i = 0, k = ring.length - 1; i < ring.length; k = i++) { const [xi, yi] = ring[i], [xk, yk] = ring[k]; if ((yi > p[1]) !== (yk > p[1]) && p[0] < ((xk - xi) * (p[1] - yi)) / (yk - yi) + xi) c = !c; } return c; };
 
 /**
  * The places the moments can name: every named feature, the settlements its
@@ -208,7 +210,10 @@ export function compileBattle(b, { terrain = null } = {}) {
     const shape = f.polygon || f.polygons ? 'area' : f.line || f.lines ? 'line' : f.at ? (shapes.includes('label') ? 'label' : 'point') : null;
     if (!shape || !shapes.includes(shape)) { err(`${where}: a ${f.kind} needs ${shapes.map((x) => ({ area: 'polygon', line: 'line', point: 'at', label: 'at' })[x]).join(' or ')}`); return null; }
     const out = { kind: f.kind, name: f.name || '' };
-    if (shape === 'area') out.polygons = (f.polygons || [f.polygon]).map((ring, j) => ring.map((p, k) => place(p, `${where} polygon ${j} point ${k}`)));
+    // The open sea round an island or a fleet is one water ring about the whole view, reaching as far as the map
+    // can be zoomed out: its far corners are meant, so they are not warned of.
+    const around = (ring) => f.kind === 'water' && Array.isArray(ring) && ring.every(isLonLat) && inRing(v.center, ring);
+    if (shape === 'area') out.polygons = (f.polygons || [f.polygon]).map((ring, j) => { const far = around(ring); return ring.map((p, k) => place(p, `${where} polygon ${j} point ${k}`, !far)); });
     else if (shape === 'line') {
       out.lines = (f.lines || [f.line]).map((line, j) => line.map((p, k) => place(p, `${where} line ${j} point ${k}`)));
       // Roads and waters bend; they are drawn through their points as smooth curves.
