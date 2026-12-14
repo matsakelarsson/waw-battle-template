@@ -156,6 +156,15 @@ export const SHIP_RADIUS = 4;        // ship lengths
 export const SHIP_TURN = 8;          // degrees a minute
 export const SHIP_UNDER_WAY = 10;    // metres a minute
 export const SHIP_WAY = 4;           // minutes she takes to gather way, or to lose it
+// Aircraft are flown (airTrack): nose along the way they go, turning no tighter
+// than AIR_RADIUS (a formation's turn at 200 to 400 km/h, a rate-one turn or
+// gentler); slower than AIR_UNDER_WAY one is on the ground or on deck, and turns
+// there at AIR_TURN.
+export const AIR_RADIUS = 1500;      // metres
+export const AIR_TURN = 90;          // degrees a minute
+export const AIR_UNDER_WAY = 100;    // metres a minute
+const AIR_AHEAD = 0.25;              // minutes: a pilot steers for the next written point at least this far ahead
+const AIR_STEP = 0.05;               // minutes: the step it is flown in
 
 const angleTo = (a, b) => ((((b - a) % 360) + 540) % 360) - 180;
 
@@ -167,6 +176,104 @@ const angleTo = (a, b) => ((((b - a) % 360) + 540) % 360) - 180;
  * bend and turn are added between them.
  */
 export function shipTrack(points, length = 55) {
+  return craftTrack(points, { radius: SHIP_RADIUS * length, turn: SHIP_TURN, underWay: SHIP_UNDER_WAY, way: SHIP_WAY });
+}
+
+/**
+ * An aircraft's track as it is drawn: flown, not ruled from point to point. It steers for its next written
+ * point (the one after when that is under AIR_AHEAD away), turning no tighter than AIR_RADIUS at its speed (or
+ * AIR_TURN, when slow), and flies as fast as it needs to get there on time (from half to twice the written pace),
+ * so it always points the way it goes, passes over its points and swings wide where the track doubles back.
+ * In the last AIR_AHEAD before it lands it closes onto its written place. Slower than AIR_UNDER_WAY and
+ * `engaged` (over its target, dropping, laying smoke) it circles its written place at the speed it came in at. On deck or on the ground (slower than AIR_UNDER_WAY) it is where its track says, pointing as given.
+ * Points as for trackAt; each written point keeps its time and keys, at the place flown; points every half
+ * minute in the air (every tenth of a minute in a turn) are added between.
+ */
+export function airTrack(points) {
+  const n = points.length;
+  if (n < 2) return points;
+  const legs = [];
+  for (let k = 0; k < n - 1; k++) {
+    const a = points[k].at, b = points[k + 1].at, dt = points[k + 1].m - points[k].m, d = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    legs.push({ dt, v: dt > 0 ? d / dt : 0 });
+  }
+  const t0 = points[0].m, t1 = points[n - 1].m;
+  // Times only go forward here, so the leg is found from the last one.
+  let hint = 0;
+  const legOf = (m) => { let k = points[hint].m <= m ? hint : 0; while (k < n - 2 && points[k + 1].m <= m) k++; hint = k; return k; };
+  const W = (m) => { const k = legOf(m), a = points[k].at, b = points[k + 1].at, f = legs[k].dt > 0 ? Math.min(1, Math.max(0, (m - points[k].m) / legs[k].dt)) : 0; return [lerp(a[0], b[0], f), lerp(a[1], b[1], f)]; };
+  // Circling: a slow leg engaged in the air, after one flown. Its pace is the speed it came at.
+  for (let k = 0; k < n - 1; k++) {
+    const before = k > 0 && (legs[k - 1].v >= AIR_UNDER_WAY || legs[k - 1].circle);
+    if (legs[k].v < AIR_UNDER_WAY && points[k].state === 'engaged' && before) legs[k].circle = Math.max(legs[k - 1].pace ?? legs[k - 1].v, AIR_UNDER_WAY);
+    legs[k].pace = legs[k].circle || legs[k].v;
+  }
+  const up = (k) => legs[k].v >= AIR_UNDER_WAY || legs[k].circle;
+  const flying = (m) => m < t1 && up(legOf(m));
+  const given = (m) => { const k = legOf(m), f = legs[k].dt > 0 ? (m - points[k].m) / legs[k].dt : 0; return lerpAngle(points[k].facing ?? 0, points[k + 1].facing ?? points[k].facing ?? 0, f); };
+  // When each flight ends: the first written point after which it is no longer in the air.
+  const lands = []; for (let k = n - 2, e = t1; k >= 0; k--) { if (!up(k)) e = points[k].m; lands[k] = up(k) ? e : points[k].m; }
+  const landing = (m) => lands[legOf(m)];
+  const samples = [];
+  let P = null, h = 0, air = false;
+  const steps = Math.ceil((t1 - t0) / AIR_STEP);
+  for (let i = 0; i <= steps; i++) {
+    const m = Math.min(t1, t0 + i * AIR_STEP);
+    if (!flying(m)) {
+      // On deck or the ground, or come down: where the track says.
+      P = W(m); h = air ? h : given(m); air = false;
+      samples.push({ m, at: P, facing: h, air: false });
+      continue;
+    }
+    const end = landing(m);
+    if (!air) { P = W(m); const ahead = W(Math.min(end, m + AIR_AHEAD)); h = Math.hypot(ahead[0] - P[0], ahead[1] - P[1]) > 1 ? bearing(P, ahead) : given(m); air = true; samples.push({ m, at: P, facing: h, air: true, end }); continue; }
+    const k = legOf(m);
+    let j = k; while (j < n - 1 && points[j].m < m + AIR_AHEAD) j++;
+    const dt = AIR_STEP, next = points[j].m >= m + AIR_AHEAD ? points[j].m : t1, tt = Math.min(end, next), lead = Math.max(dt, tt - m);
+    let T = W(tt);
+    if (legs[k].circle) {
+      // Round the written place: steer for a point on the circle a little ahead of the one it is abreast of.
+      const c = W(m), a = Math.hypot(P[0] - c[0], P[1] - c[1]) > 1 ? bearing(c, P) : h - 90, f = ((a + 40) * Math.PI) / 180;
+      T = [c[0] + AIR_RADIUS * Math.sin(f), c[1] + AIR_RADIUS * Math.cos(f)];
+    }
+    const d = Math.hypot(T[0] - P[0], T[1] - P[1]), pace = legs[k].pace;
+    const v = legs[k].circle ? pace : Math.min(2 * pace, Math.max(0.5 * pace, d / lead)), most = (Math.max(AIR_TURN, (v / AIR_RADIUS) * 180 / Math.PI) * dt);
+    if (d > 1) h += Math.max(-most, Math.min(most, angleTo(h, bearing(P, T))));
+    h = (h + 360) % 360;
+    P = [P[0] + v * dt * Math.sin((h * Math.PI) / 180), P[1] + v * dt * Math.cos((h * Math.PI) / 180)];
+    samples.push({ m, at: P, facing: h, air: true, end });
+  }
+  // Closing onto the written place before landing, and the heading along the way it then goes.
+  for (let i = 0; i < samples.length; i++) {
+    const q = samples[i];
+    if (!q.air || q.end - q.m >= AIR_AHEAD) continue;
+    const g = 1 - (q.end - q.m) / AIR_AHEAD, w = W(q.m);
+    q.at = [lerp(q.at[0], w[0], g * g), lerp(q.at[1], w[1], g * g)];
+  }
+  for (let i = 0; i < samples.length; i++) {
+    const q = samples[i], r = samples[i + 1];
+    if (q.air && q.end - q.m < AIR_AHEAD && r && Math.hypot(r.at[0] - q.at[0], r.at[1] - q.at[1]) > 1) q.facing = bearing(q.at, r.at);
+  }
+  const placeAt = (m) => { const i = Math.max(0, Math.min(samples.length - 1, Math.round((m - t0) / AIR_STEP))); return samples[i]; };
+  const out = [], own = new Set();
+  for (let k = 0; k < n; k++) {
+    const q = placeAt(points[k].m);
+    out.push({ ...points[k], at: q.at, facing: q.facing }); own.add(out.at(-1));
+    if (k === n - 1) break;
+    const { note, strength, t, ...rest } = points[k];
+    // Every half minute in the air, every tenth of one where it turns.
+    for (let m = Math.floor(points[k].m * 10) / 10 + 0.1; m < points[k + 1].m - 0.01; m = Math.round((m + 0.1) * 10) / 10) {
+      const s = placeAt(m);
+      if (!s.air) continue;
+      if (Math.abs(m * 2 - Math.round(m * 2)) > 0.01 && Math.abs(angleTo(placeAt(m - 0.1).facing, placeAt(m + 0.1).facing)) < 4) continue;
+      out.push({ ...rest, m, at: s.at, facing: s.facing });
+    }
+  }
+  return prune(out, own);
+}
+
+/** A craft's track: bends of `radius` metres between legs faster than `underWay` m/min, `way` minutes to get up speed, turns at `turn`°/min when slower. */
+function craftTrack(points, { radius, turn: TURN, underWay, way }) {
   const n = points.length;
   if (n < 2) return points;
   const legs = [];
@@ -175,11 +282,11 @@ export function shipTrack(points, length = 55) {
     const d = Math.hypot(b[0] - a[0], b[1] - a[1]);
     legs.push({ dt, v: dt > 0 ? d / dt : 0, c: d > 0.5 ? bearing(a, b) : null });
   }
-  const under = (k) => k >= 0 && k < n - 1 && legs[k].v >= SHIP_UNDER_WAY;
+  const under = (k) => k >= 0 && k < n - 1 && legs[k].v >= underWay;
   // A leg under way from or to lying still gathers or loses way over SHIP_WAY minutes (at most 0.3 of it), and runs
   // the rest the faster to keep its times: ra and rb are those parts of it, V its top speed over its mean.
   for (let k = 0; k < n - 1; k++) {
-    const L = legs[k], r = under(k) && L.dt > 0 ? Math.min(SHIP_WAY / L.dt, 0.3) : 0;
+    const L = legs[k], r = under(k) && L.dt > 0 ? Math.min(way / L.dt, 0.3) : 0;
     L.ra = under(k) && !under(k - 1) ? r : 0; L.rb = under(k) && !under(k + 1) ? r : 0;
     L.V = 1 / (1 - (L.ra + L.rb) / 2);
   }
@@ -201,7 +308,7 @@ export function shipTrack(points, length = 55) {
     const turn = angleTo(legs[w - 1].c, legs[w].c), th = (Math.abs(turn) * Math.PI) / 180;
     if (th < 0.02) continue;
     const vin = legs[w - 1].v * legs[w - 1].V, vout = legs[w].v * legs[w].V, half = Math.tan(th / 2);
-    const L = Math.min(SHIP_RADIUS * length * half, 0.45 * legs[w - 1].v * legs[w - 1].dt, 0.45 * legs[w].v * legs[w].dt);
+    const L = Math.min(radius * half, 0.45 * legs[w - 1].v * legs[w - 1].dt, 0.45 * legs[w].v * legs[w].dt);
     const R = L / half, sg = Math.sign(turn), B = points[w].at, ci = (legs[w - 1].c * Math.PI) / 180;
     const A = [B[0] - L * Math.sin(ci), B[1] - L * Math.cos(ci)];
     const O = [A[0] + sg * R * Math.cos(ci), A[1] - sg * R * Math.sin(ci)];
@@ -222,8 +329,8 @@ export function shipTrack(points, length = 55) {
     // Lying to: the given facings, turned from the course she came on and to the one she goes on.
     const f = legs[k].dt > 0 ? (m - points[k].m) / legs[k].dt : 0;
     let h = lerpAngle(given(k), given(k + 1), f);
-    if (under(k - 1)) { const w = Math.min(Math.abs(angleTo(legs[k - 1].c, given(k))) / SHIP_TURN, legs[k].dt / 2), e = m - points[k].m; if (e < w) h = lerpAngle(legs[k - 1].c, h, e / w); }
-    if (under(k + 1)) { const w = Math.min(Math.abs(angleTo(given(k + 1), legs[k + 1].c)) / SHIP_TURN, legs[k].dt / 2), e = points[k + 1].m - m; if (e < w) h = lerpAngle(legs[k + 1].c, h, e / w); }
+    if (under(k - 1)) { const w = Math.min(Math.abs(angleTo(legs[k - 1].c, given(k))) / TURN, legs[k].dt / 2), e = m - points[k].m; if (e < w) h = lerpAngle(legs[k - 1].c, h, e / w); }
+    if (under(k + 1)) { const w = Math.min(Math.abs(angleTo(given(k + 1), legs[k + 1].c)) / TURN, legs[k].dt / 2), e = points[k + 1].m - m; if (e < w) h = lerpAngle(legs[k + 1].c, h, e / w); }
     return { at: pos, facing: h };
   };
   const out = [], own = new Set();
@@ -238,7 +345,11 @@ export function shipTrack(points, length = 55) {
       out.push({ ...rest, m, at: s.at, facing: s.facing });
     }
   }
-  // Drop the added points a straight run between their neighbours already gives.
+  return prune(out, own);
+}
+
+/** Drop the added points (not in `own`) that a straight run between their neighbours already gives. */
+function prune(out, own) {
   const keep = [out[0]];
   for (let i = 1; i < out.length - 1; i++) {
     const p = out[i];

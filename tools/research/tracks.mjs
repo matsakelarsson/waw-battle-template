@@ -22,7 +22,8 @@
 // `moving`; a null facing faces the next point. It warns on stderr of a track
 // out of time order and of a point in the river.
 import { resolve } from 'node:path';
-import { dayAfter } from '../../site/battle-time.js';
+import { airTrack, dayAfter, shipTrack, trackAt } from '../../site/battle-time.js';
+import { UNIT_TYPES } from '../../site/lists.js';
 import { readWet } from '../check-tracks.mjs';
 
 export const DEPLOY = 4;
@@ -46,8 +47,18 @@ export function tracks({ origin, kx, ky, day }) {
   const U = (id, side, name, short, type, echelon, strength, commander, pts) => { const u = { id, side, name, short, type, echelon, strength, commander, pts }; units.push(u); return u; };
   const unit = (id) => units.find((u) => u.id === id);
   const P = (id, name, role, side, track, events = [], commander = null) => people.push({ id, name, role, side, track, events, commander });
-  /** Where unit `id` is at time t (straight between its points), in metres. */
+  /** Where unit `id` is at time t, in metres: a ship or an aircraft where the site draws it (shipTrack, airTrack), others straight between their points. */
   function where(id, t) {
+    const u = unit(id), kind = UNIT_TYPES[u.type]?.kind;
+    if (kind === 'ship' || kind === 'air') {
+      const pts = u.pts.map((p) => ({ m: minutes(p[0]), at: p[1], facing: p[2] ?? undefined })).sort((a, b) => a.m - b.m);
+      const drawn = kind === 'air' ? airTrack(pts) : shipTrack(pts, u.pts.find((p) => p[4] != null)?.[4] ?? UNIT_TYPES[u.type].depth);
+      const s = trackAt(drawn, Math.max(minutes(t), drawn[0].m));
+      if (s) return s.at;
+    }
+    return straight(id, t);
+  }
+  function straight(id, t) {
     const u = unit(id), m = minutes(t), pts = u.pts.map((p) => [minutes(p[0]), p[1]]).sort((a, b) => a[0] - b[0]);
     let i = 0; while (i < pts.length - 1 && pts[i + 1][0] <= m) i++;
     const [a, b] = [pts[i], pts[i + 1]]; if (!b) return a[1];

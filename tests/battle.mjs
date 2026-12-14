@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import YAML from 'yaml';
-import { SHIP_RADIUS, bearing, clock, dayAfter, dayNumber, isTime, lerpAngle, minutes, parseClock, pathUntil, projection, shipTrack, sideAt, trackAt } from '../site/battle-time.js';
+import { AIR_RADIUS, SHIP_RADIUS, airTrack, bearing, clock, dayAfter, dayNumber, isTime, lerpAngle, minutes, parseClock, pathUntil, projection, shipTrack, sideAt, trackAt } from '../site/battle-time.js';
 import { compileBattle, gazetteer, gradeMarks, mentions } from '../tools/compile.mjs';
 import { dateText, momentAt, whenText } from '../site/panel.js';
 
@@ -358,4 +358,23 @@ test('the open sea may reach far past the view without a warning; any other far 
   assert.deepEqual(far(compileBattle(b)), []);
   b.terrain.features[0] = sea([[-176, 30], [-170, 30], [-170, 31], [-176, 30]]);
   assert.equal(far(compileBattle(b)).length, 1, 'a lake that does not surround the view, far off');
+});
+
+test('an aircraft is flown: nose the way it goes, no tighter than its circle, and back over its points', () => {
+  // Out east 20 km, straight back west (a reversal), then down onto a deck that stays put.
+  const tr = airTrack([
+    { m: 0, at: [0, 0], facing: 0 }, { m: 6, at: [20000, 0], facing: 0 }, { m: 12, at: [0, 0], facing: 0 }, { m: 20, at: [0, 0], facing: 45 },
+  ]);
+  const ang = (a, b) => Math.abs(((((b - a) % 360) + 540) % 360) - 180);
+  let worstOff = 0;
+  for (let m = 0.25; m < 11.5; m += 0.25) {
+    const s = trackAt(tr, m), s2 = trackAt(tr, m + 0.25), d = Math.hypot(s2.at[0] - s.at[0], s2.at[1] - s.at[1]);
+    if (d > 10) worstOff = Math.max(worstOff, ang(bearing(s.at, s2.at), s.facing));
+    const v = d / 0.25, rate = ang(s.facing, s2.facing) / 0.25;
+    assert.ok(rate <= 1.05 * Math.max(90, (v / AIR_RADIUS) * 180 / Math.PI) + 1, `turns ${rate}°/min at ${m}`);
+  }
+  assert.ok(worstOff < 30, `points ${worstOff}° off the way it goes`);
+  assert.ok(Math.hypot(...trackAt(tr, 6).at.map((x, i) => x - [20000, 0][i])) < 1200);   // over its turning point
+  assert.deepEqual(trackAt(tr, 15).at, [0, 0]);   // down where the track says
+  assert.equal(trackAt(tr, 20).facing, 45);
 });

@@ -135,6 +135,12 @@ are Julian, as historians give them, later ones Gregorian.
   (slower than 10 m a minute) points as `facing` says, turning to her next
   course at 8° a minute before she goes (`shipTrack` in site/battle-time.js).
   Give a ship that turns about the points she wears or tacks at.
+  An aircraft is flown, not ruled from point to point (`airTrack`): it
+  steers for its next point, turning no tighter than a 1.5 km circle at its
+  speed and flying as fast as it needs to be there on time, so it always
+  points the way it goes, passes over its points (within a kilometre or so)
+  and swings wide where its track doubles back; slower than 100 m a minute it
+  is on deck or on the ground, where its track says, pointing as given.
 - `people`: `id`, `name`, `role`, `side`, `commander` (their id on World
   at War, if they have a commander page there), and a `track` of `{ t, at }` or
   `{ t, with: <unit id> }` (riding with a unit, wherever it goes); `events`:

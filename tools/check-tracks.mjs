@@ -23,7 +23,7 @@
 // a speed, ships and landing craft to 700 m/min (1,150 m/min, 37 knots, in a
 // battle from 1900 on, when warships ran on turbines); units aboard a ship, and
 // aircraft over anything, are not overlaps, nor aircraft over the enemy close.
-// Ships are checked as they are drawn (site/battle-time.js, shipTrack): a ship
+// Ships and aircraft are checked as they are drawn (site/battle-time.js, shipTrack, airTrack): a ship
 // coming round on a circle tighter than half the one she turns on, or faster
 // than twice SHIP_TURN lying to, or turning more than shipReverse degrees
 // between two legs under way (a wear or a tack wants its own points), is a
@@ -33,7 +33,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
-import { SHIP_RADIUS, SHIP_TURN, SHIP_UNDER_WAY, clock, minutes, projection, shipTrack } from '../site/battle-time.js';
+import { AIR_RADIUS, AIR_TURN, SHIP_RADIUS, SHIP_TURN, SHIP_UNDER_WAY, airTrack, clock, minutes, projection, shipTrack } from '../site/battle-time.js';
 import { UNIT_TYPES } from '../site/lists.js';
 
 export const LIMITS = { closeM: 120, overlapMin: 10, fastMPerMin: 250, shipMPerMin: 700, steamMPerMin: 1150, eventM: 120, formedM: 150, stepMin: 2, shipReverse: 135 };
@@ -59,7 +59,8 @@ export function checkTracks(b, { wet = null, limits = LIMITS, allies = [] } = {}
   const tracks = new Map(b.units.map((u) => {
     const tr = u.track.map((p) => ({ ...p, m: m(p.t), xy: xy(p.at) }));
     const length = tr[0].depth_m ?? UNIT_TYPES[u.type]?.depth ?? 55;
-    return [u.id, kindOf(u.type) === 'ship' ? shipTrack(tr.map((p) => ({ ...p, at: p.xy })), length).map((p) => ({ ...p, xy: p.at })) : tr];
+    const kind = kindOf(u.type), drawn = kind === 'ship' ? shipTrack(tr.map((p) => ({ ...p, at: p.xy })), length) : kind === 'air' ? airTrack(tr.map((p) => ({ ...p, at: p.xy }))) : null;
+    return [u.id, drawn ? drawn.map((p) => ({ ...p, xy: p.at })) : tr];
   }));
   const types = new Map(b.units.map((u) => [u.id, u.type]));
   // Each side's camp: allied sides share one.
@@ -117,16 +118,18 @@ export function checkTracks(b, { wet = null, limits = LIMITS, allies = [] } = {}
       if (d / Math.max(dt, 0.5) > limit) add('fast', `${u.id} ${hm(a.m)}`, [u.id], `${Math.round(d)} m in ${dt} min, ${hm(a.m)} → ${hm(c.m)}`);
       if (a.state === 'formed' && d > limits.formedM) add('formed', `${u.id} ${hm(a.m)}`, [u.id], `formed at ${hm(a.m)}, yet ${Math.round(d)} m off at ${hm(c.m)}`);
     }
-    if (kindOf(u.type) === 'ship') {
-      // Coming round too fast, as drawn; turning about between legs under way, as written.
+    if (kindOf(u.type) === 'ship' || kindOf(u.type) === 'air') {
+      // Coming round too fast, as drawn; a ship turning about between legs under way, as written (an aircraft is flown round).
       let run = null;
-      const flush = () => { if (run) add('turn', `${u.id} ${hm(run.from)}`, [u.id], `comes round ${Math.round(run.worst)}° a minute ${hm(run.from)}–${hm(run.to + 1)}, twice as fast as she can or more`); run = null; };
-      const R = SHIP_RADIUS * (tr[0].h ?? tr[0].depth_m ?? UNIT_TYPES[u.type]?.depth ?? 55);
+      const flush = () => { if (run) add('turn', `${u.id} ${hm(run.from)}`, [u.id], `comes round ${Math.round(run.worst)}° a minute ${hm(run.from)}–${hm(run.to + 1)}, twice as fast as it can or more`); run = null; };
+      const air = kindOf(u.type) === 'air', TURN = air ? AIR_TURN : SHIP_TURN;
+      const R = air ? AIR_RADIUS : SHIP_RADIUS * (tr[0].h ?? tr[0].depth_m ?? UNIT_TYPES[u.type]?.depth ?? 55);
       for (let t = tr[0].m; t < tr.at(-1).m; t++) {
         const p = pos(u.id, t), q = pos(u.id, t + 1), r = Math.abs(((q.f - p.f + 540) % 360) - 180), v = Math.hypot(q.x - p.x, q.y - p.y);
-        if (r > 2 * Math.max(SHIP_TURN, ((v / R) * 180) / Math.PI)) { if (run && run.to === t - 1) { run.to = t; run.worst = Math.max(run.worst, r); } else { flush(); run = { from: t, to: t, worst: r }; } }
+        if (r > 2 * Math.max(TURN, ((v / R) * 180) / Math.PI)) { if (run && run.to === t - 1) { run.to = t; run.worst = Math.max(run.worst, r); } else { flush(); run = { from: t, to: t, worst: r }; } }
       }
       flush();
+      if (kindOf(u.type) === 'air') continue;
       const raw = written, sp = (a, c) => Math.hypot(c.xy[0] - a.xy[0], c.xy[1] - a.xy[1]) / Math.max(c.m - a.m, 0.5);
       const course = (a, c) => (Math.atan2(c.xy[0] - a.xy[0], c.xy[1] - a.xy[1]) * 180) / Math.PI;
       for (let i = 1; i + 1 < raw.length; i++) {

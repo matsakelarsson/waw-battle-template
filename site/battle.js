@@ -5,7 +5,7 @@
 // ?embed=1 drops the header (World at War shows the site in an overlay);
 // ?theme=light|dark sets the theme; ?debug exposes window.battleDebug for
 // tools/probe.mjs (aim the camera at a place, time the frames).
-import { clock, parseClock, projection, shipTrack } from './battle-time.js';
+import { airTrack, clock, parseClock, projection, shipTrack } from './battle-time.js';
 import { UNIT_TYPES, WAW } from './lists.js';
 import { Camera, TerrainLayer, drawPlaceMark, drawTerrainLabels, mapColors, scaleBar } from './map.js';
 import { drawUnitLabels, drawUnits, placeUnits, unitAt } from './units.js';
@@ -34,8 +34,12 @@ try {
 document.title = `${battle.name} · World at War`;
 $('battleName').textContent = battle.name;
 if (battle.war) $('home').href = `${WAW}#/war/${encodeURIComponent(battle.war)}${battle.step ? `/${battle.step}` : ''}`;
-// Ships sail the way they point and turn through bends (battle-time.js, shipTrack).
-for (const u of battle.units) if (UNIT_TYPES[u.type]?.kind === 'ship') u.track = shipTrack(u.track, u.track[0].depth ?? UNIT_TYPES[u.type].depth);
+// Ships sail and aircraft fly the way they point, and turn through bends (battle-time.js, shipTrack, airTrack).
+for (const u of battle.units) {
+  const kind = UNIT_TYPES[u.type]?.kind;
+  if (kind === 'ship') u.track = shipTrack(u.track, u.track[0].depth ?? UNIT_TYPES[u.type].depth);
+  else if (kind === 'air') u.track = airTrack(u.track);
+}
 const unitsById = new Map(battle.units.map((u) => [u.id, u]));
 const sideInk = new Map(battle.sides.map((s) => [s.id, s.ink]));
 // The map keeps the light theme's colours whatever the page's theme: the
