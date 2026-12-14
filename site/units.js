@@ -6,7 +6,7 @@
 // while engaged (a ship flashing along its broadsides), broken and fading when
 // routed, an outline when destroyed, pale with a cross when captured, and not
 // at all once gone from the field.
-import { pathUntil, trackAt } from './battle-time.js';
+import { pathUntil, sideAt, trackAt } from './battle-time.js';
 import { ECHELONS, UNIT_TYPES } from './lists.js';
 
 const MIN_W = 16, MIN_D = 9;   // px: the smallest a block is drawn
@@ -22,7 +22,7 @@ export function placeUnits(units, m, cam) {
     const w = kind === 'land' ? Math.max(MIN_W, s.frontage * cam.scale) : Math.max(kind === 'ship' ? 6 : 14, s.frontage * cam.scale);
     const d = kind === 'land' ? Math.max(MIN_D, s.depth * cam.scale) : Math.max(kind === 'ship' ? 18 : 14, s.depth * cam.scale);
     const strength = latest(u.track, m, 'strength') ?? u.strength;
-    out.push({ u, s, x, y, w, d, kind, strength, note: latest(u.track, m, 'note') });
+    out.push({ u, s, x, y, w, d, kind, strength, side: sideAt(u, m), note: latest(u.track, m, 'note') });
   }
   return out;
 }
@@ -39,7 +39,7 @@ export function drawUnits(ctx, placed, m, cam, col, ink, { focus } = {}) {
     const pts = pathUntil(p.u.track.filter((q, i, a) => q.m >= m - 30 || (a[i + 1] && a[i + 1].m > m - 30)), m).map((q) => cam.toScreen(q));
     const trail = resample(pts, 6);
     if (trail.length < 2) continue;
-    const color = ink(p.u.side), n = trail.length, wide = Math.min(3.5, Math.max(1.5, p.d * 0.25));
+    const color = ink(p.side), n = trail.length, wide = Math.min(3.5, Math.max(1.5, p.d * 0.25));
     ctx.strokeStyle = color;
     for (let k = 1; k < n; k++) {
       const f = k / (n - 1);
@@ -58,7 +58,7 @@ export function drawUnits(ctx, placed, m, cam, col, ink, { focus } = {}) {
     }
     ctx.globalAlpha = 1;
   }
-  for (const p of placed) drawUnit(ctx, p, col, ink(p.u.side), p.u.id === focus, m);
+  for (const p of placed) drawUnit(ctx, p, col, ink(p.side), p.u.id === focus, m);
 }
 
 /** A polyline in screen space, cut into pieces about `step` px long. */

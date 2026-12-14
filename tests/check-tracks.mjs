@@ -69,3 +69,17 @@ test('allies are friends; aircraft fly fast and over anything; ships keep to 700
   sail.units[1].track[1].at = [28.2 + 2500 / 56800, 59.38];
   assert.ok(checkTracks(sail).findings.some((f) => f.kind === 'fast'));
 });
+
+test('a unit that goes over to the other side is checked as its new side from then on', () => {
+  // b stands 57 m from a, formed: enemies too close, until b goes over to a's side at midnight.
+  const b = base();
+  b.units[1].track = [
+    { t: '1700-11-30T22:00', at: [28.1720, 59.38], facing: 270, frontage_m: 100, depth_m: 10, state: 'formed' },
+    { t: '1700-12-01T00:00', at: [28.1720, 59.38], facing: 270, state: 'formed', side: 'x' },
+    { t: '1700-12-01T02:00', at: [28.1720, 59.38], facing: 270, state: 'formed' },
+  ];
+  const close = checkTracks(b).findings.find((f) => f.key === 'close a × b');
+  assert.ok(close && /22:00/.test(close.text));
+  b.units[1].track[0].side = 'x';
+  assert.equal(checkTracks(b).findings.some((f) => f.key === 'close a × b'), false);
+});

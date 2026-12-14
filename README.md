@@ -10,7 +10,7 @@ full-screen overlay. How to make one, and why it is built this way:
 What a battle site shows:
 
 - **The ground as it was**: what the troops walked and rode on (ploughland,
-  stubble, meadow, gardens, wet ground…), each with its own texture and a line
+  stubble, meadow, gardens, rice paddies, wet ground…), each with its own texture and a line
   on what it meant for horse and foot; the relief as estimated for the battle
   (never today's ground as it is); and the features of the time: woods,
   streams, roads and their ditches, windmills, and towns drawn block by block
@@ -109,7 +109,9 @@ are Julian, as historians give them, later ones Gregorian.
   `named: false` for none at all, as for many marks of one fleet),
   `type` and `echelon` (`site/lists.js`), `strength`, `commander` (a person's
   id), and a `track` of timed points: `{ t, at, facing, frontage_m, depth_m,
-  state, strength, note }`. `facing` is degrees clockwise from north; without
+  state, strength, note, side }`. `side` on a point turns the unit over to that
+  side from then on (a contingent changing sides in the battle): it is drawn
+  in that side's ink and checked as that side's. `facing` is degrees clockwise from north; without
   it a unit faces the way it moves. A `state` (`formed`, `moving`, `engaged`,
   `routed`, `destroyed`, `captured`, `gone`) lasts until a later point changes it, but
   `frontage_m` and `depth_m` hold only at their point (one left out is the

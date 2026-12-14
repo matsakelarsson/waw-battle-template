@@ -129,6 +129,13 @@ export function trackAt(points, m, place = (p) => p.at) {
   };
 }
 
+/** The side a unit fights for at minute `m`: its own, or the last it went over to (compiled `turns`). */
+export function sideAt(u, m) {
+  let side = u.side;
+  for (const t of u.turns || []) { if (t.m > m) break; side = t.side; }
+  return side;
+}
+
 /** The points a track passed through up to minute `m`, ending where it stands. */
 export function pathUntil(points, m) {
   const out = [];

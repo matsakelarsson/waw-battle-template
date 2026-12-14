@@ -91,10 +91,11 @@ export function renderNotes(battle, terrainSource) {
 
 /** The pop-up for a unit. */
 export function unitPop(battle, p) {
-  const side = battle.sides.find((s) => s.id === p.u.side);
+  const side = battle.sides.find((s) => s.id === (p.side ?? p.u.side));
+  const was = p.side && p.side !== p.u.side ? battle.sides.find((s) => s.id === p.u.side) : null;
   const cmd = p.u.commander && battle.people.find((q) => q.id === p.u.commander);
   const rows = [
-    ['Side', side?.name], ['Type', `${p.u.type}${p.u.echelon ? `, ${p.u.echelon}` : ''}`],
+    ['Side', was ? `${side?.name} (went over from the ${was.name})` : side?.name], ['Type', `${p.u.type}${p.u.echelon ? `, ${p.u.echelon}` : ''}`],
     ['Strength', p.strength != null ? new Intl.NumberFormat('en-GB').format(p.strength) : null],
     ['Commander', cmd?.name], ['Now', p.s.state],
   ].filter((r) => r[1]);

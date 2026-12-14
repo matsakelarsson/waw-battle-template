@@ -63,6 +63,9 @@ export function checkTracks(b, { wet = null, limits = LIMITS, allies = [] } = {}
   const camp = new Map(b.sides?.map((d) => [d.id, d.id]) ?? []);
   for (const group of allies) for (const id of group) camp.set(id, group[0]);
   const sameCamp = (a, c) => (camp.get(a) ?? a) === (camp.get(c) ?? c);
+  // The side a unit fights for at minute t: a track point's `side` turns it over from then on.
+  const turns = new Map(b.units.map((u) => [u.id, u.track.filter((p) => p.side != null).map((p) => ({ m: m(p.t), side: p.side }))]));
+  const sideOf = (u, t) => { let s = u.side; for (const x of turns.get(u.id)) { if (x.m > t) break; s = x.side; } return s; };
   /** Where a unit is at minute t: centre in metres, facing, frontage, depth, state. */
   const pos = (id, t) => {
     const tr = tracks.get(id); if (!tr || t < tr[0].m) return null; let i = 0; while (i < tr.length - 1 && tr[i + 1].m <= t) i++;
@@ -92,7 +95,7 @@ export function checkTracks(b, { wet = null, limits = LIMITS, allies = [] } = {}
     if (!p || !q || p.s === 'gone' || q.s === 'gone') continue;
     const k = `${u.id} × ${v.id}`;
     const ku = kindOf(u.type), kv = kindOf(v.type);
-    if (!sameCamp(u.side, v.side)) {
+    if (!sameCamp(sideOf(u, t), sideOf(v, t))) {
       if ((u.type === 'artillery' && v.type === 'artillery') || ku === 'air' || kv === 'air') continue;
       if ([p.s, q.s].some((s) => s === 'engaged' || s === 'routed' || s === 'destroyed' || s === 'captured')) continue;
       const d = Math.hypot(p.x - q.x, p.y - q.y);

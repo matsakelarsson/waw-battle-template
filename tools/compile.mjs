@@ -281,11 +281,14 @@ export function compileBattle(b, { terrain = null } = {}) {
       pt.state = p.state || 'formed';
       if (p.strength != null) pt.strength = p.strength;
       if (p.note) pt.note = p.note;
+      if (p.side != null && !sideIds.has(p.side)) err(`${w}: side ${p.side} is not one of the sides`);
       return pt;
     });
     // A state carries on until a point changes it.
     for (let k = 1; k < track.length; k++) if (!u.track[k].state) track[k].state = track[k - 1].state === 'moving' ? 'formed' : track[k - 1].state;
-    return { id: u.id, side: u.side, name: u.name || u.id, short: u.short || '', type: u.type, echelon: u.echelon || '', strength: u.strength ?? null, commander: u.commander || null, ...(u.named === false && { named: false }), track };
+    // Going over to another side: from that point on it fights, and is drawn, for that side.
+    const turns = u.track.flatMap((p, k) => (p.side != null ? [{ m: track[k].m, side: p.side }] : []));
+    return { id: u.id, side: u.side, ...(turns.length && { turns }), name: u.name || u.id, short: u.short || '', type: u.type, echelon: u.echelon || '', strength: u.strength ?? null, commander: u.commander || null, ...(u.named === false && { named: false }), track };
   }).filter(Boolean);
 
   const people = (b.people || []).map((p, i) => {

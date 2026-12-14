@@ -85,6 +85,12 @@ function tile(kind, fill, mark) {
     for (let y = 6; y < SIZE; y += 12) for (let x = (y % 24 ? 8 : 0); x < SIZE; x += 16) { g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 3, y - 2, x + 6, y); g.stroke(); }
     g.globalAlpha = 0.35; line(0, 23.5, SIZE, 23.5); line(23.5, 0, 23.5, 23.5);
     g.globalAlpha = 0.55; for (let k = 0; k < 8; k++) { const x = rnd() * SIZE, y = rnd() * SIZE; line(x, y, x - 1, y - 2.5); line(x + 1.5, y, x + 2, y - 2.5); }
+  } else if (kind === 'paddy') {
+    // Small plots between earth banks, offset row by row, with rows of rice stubble in them.
+    g.globalAlpha = 0.55;
+    for (let y = 0; y < SIZE; y += 16) { line(0, y + 0.5, SIZE, y + 0.5); for (let x = (y % 32 ? 12 : 0); x < SIZE; x += 24) line(x + 0.5, y, x + 0.5, y + 16); }
+    g.globalAlpha = 0.4;
+    for (let y = 4; y < SIZE; y += 4) if (y % 16) for (let x = 3; x < SIZE; x += 4) line(x, y, x + 0.5, y - 1.5);
   } else if (kind === 'vineyard') {
     g.globalAlpha = 0.6;
     for (let x = 3; x < SIZE; x += 6) for (let y = 3; y < SIZE; y += 6) { g.beginPath(); g.arc(x, y, 0.9, 0, Math.PI * 2); g.fill(); }

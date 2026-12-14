@@ -80,6 +80,7 @@ export const GROUND_KINDS = {
   pond: { name: 'Pond', text: 'Standing water: impassable.' },
   sand: { name: 'Sand', text: 'Beach and dunes: loose, tiring going; ships could be drawn up on it.' },
   bocage: { name: 'Bocage', text: 'Small fields and orchards behind banked hedgerows: every field a little fort; tanks and men got through only by the gates or by cutting a way.' },
+  paddy: { name: 'Rice paddies', text: 'Rice fields between low earth banks, flooded in the growing season and mud after rain: deep, clinging going, crossed on the banks.' },
   flooded: { name: 'Flooded meadows', text: 'Low meadows flooded on purpose: shallow water over soft ground, with deep ditches hidden beneath it.' },
   camp: { name: 'Camp', text: 'Tents in rows, with their ropes, horse lines and baggage: no room for formed troops.' },
 };
@@ -108,7 +109,7 @@ export const KEYS = {
   area: ['kind', 'name', 'label', 'aliases', 'polygon', 'polygons', 'text', 'source', 'estimate', 'why'],
   feature: ['kind', 'name', 'at', 'line', 'lines', 'polygon', 'polygons', 'width_m', 'smooth', 'text', 'named', 'aliases', 'settlement', 'from', 'until', 'source', 'estimate', 'why'],
   unit: ['id', 'side', 'name', 'short', 'named', 'type', 'echelon', 'strength', 'commander', 'track'],
-  unitPoint: ['t', 'at', 'facing', 'frontage_m', 'depth_m', 'state', 'strength', 'note'],
+  unitPoint: ['t', 'at', 'facing', 'frontage_m', 'depth_m', 'state', 'strength', 'note', 'side'],
   person: ['id', 'name', 'role', 'side', 'commander', 'track', 'events'],
   personPoint: ['t', 'at', 'with'],
   event: ['t', 'kind', 'text', 'at'],

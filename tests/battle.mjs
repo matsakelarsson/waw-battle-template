@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import YAML from 'yaml';
-import { SHIP_RADIUS, bearing, clock, dayAfter, dayNumber, isTime, lerpAngle, minutes, parseClock, pathUntil, projection, shipTrack, trackAt } from '../site/battle-time.js';
+import { SHIP_RADIUS, bearing, clock, dayAfter, dayNumber, isTime, lerpAngle, minutes, parseClock, pathUntil, projection, shipTrack, sideAt, trackAt } from '../site/battle-time.js';
 import { compileBattle, gazetteer, gradeMarks, mentions } from '../tools/compile.mjs';
 import { dateText, momentAt, whenText } from '../site/panel.js';
 
@@ -290,4 +290,18 @@ test('a unit named: false has no name beside it, at any zoom', async () => {
   const src = YAML.parse(await readFile(new URL('../battle.yaml', import.meta.url), 'utf8'));
   const { battle } = await compileBattle(src);
   assert.deepEqual(battle.units.map((u) => u.named !== false), src.units.map((u) => u.named !== false), 'named unless named: false');
+});
+
+test('a unit can go over to another side at a point of its track', async () => {
+  const b = YAML.parse(await readFile(new URL('../battle.yaml', import.meta.url), 'utf8'));
+  const u = b.units[0], other = b.sides.find((s) => s.id !== u.side).id;
+  u.track[u.track.length - 1].side = other;
+  const { battle, errors } = compileBattle(b);
+  assert.deepEqual(errors, []);
+  const c = battle.units[0], at = c.track.at(-1).m;
+  assert.deepEqual(c.turns, [{ m: at, side: other }]);
+  assert.equal(sideAt(c, at - 1), u.side);
+  assert.equal(sideAt(c, at), other);
+  u.track[0].side = 'nobody';
+  assert.ok(compileBattle(b).errors.some((e) => /side nobody is not one of the sides/.test(e)));
 });
