@@ -20,7 +20,8 @@
 // beside the British) go in the allow file as `allies: <side> <side> …`: they
 // are checked as friends, not enemies. A unit's size, when its track leaves
 // it out, is the one the site draws (site/lists.js). Aircraft are not held to
-// a speed, ships and landing craft to 700 m/min; units aboard a ship, and
+// a speed, ships and landing craft to 700 m/min (1,150 m/min, 37 knots, in a
+// battle from 1900 on, when warships ran on turbines); units aboard a ship, and
 // aircraft over anything, are not overlaps, nor aircraft over the enemy close.
 // Ships are checked as they are drawn (site/battle-time.js, shipTrack): a ship
 // coming round on a circle tighter than half the one she turns on, or faster
@@ -35,7 +36,9 @@ import { parse } from 'yaml';
 import { SHIP_RADIUS, SHIP_TURN, SHIP_UNDER_WAY, clock, minutes, projection, shipTrack } from '../site/battle-time.js';
 import { UNIT_TYPES } from '../site/lists.js';
 
-export const LIMITS = { closeM: 120, overlapMin: 10, fastMPerMin: 250, shipMPerMin: 700, eventM: 120, formedM: 150, stepMin: 2, shipReverse: 135 };
+export const LIMITS = { closeM: 120, overlapMin: 10, fastMPerMin: 250, shipMPerMin: 700, steamMPerMin: 1150, eventM: 120, formedM: 150, stepMin: 2, shipReverse: 135 };
+// From 1900 warships ran on turbines: destroyers and the fastest carriers made 35 knots (1,080 m/min) and more.
+const STEAM = 1900;
 const kindOf = (type) => UNIT_TYPES[type]?.kind ?? 'land';
 
 /** Reads a wet grid (see the header) into a test of [lon, lat]; null if absent. */
@@ -110,7 +113,7 @@ export function checkTracks(b, { wet = null, limits = LIMITS, allies = [] } = {}
     const tr = tracks.get(u.id), written = u.track.map((p) => ({ ...p, m: m(p.t), xy: xy(p.at) }));
     for (let i = 1; i < written.length; i++) {
       const a = written[i - 1], c = written[i], d = Math.hypot(c.xy[0] - a.xy[0], c.xy[1] - a.xy[1]), dt = c.m - a.m;
-      const kind = kindOf(u.type), limit = kind === 'air' ? Infinity : kind === 'ship' ? limits.shipMPerMin : limits.fastMPerMin;
+      const kind = kindOf(u.type), limit = kind === 'air' ? Infinity : kind === 'ship' ? (parseInt(day, 10) >= STEAM ? limits.steamMPerMin : limits.shipMPerMin) : limits.fastMPerMin;
       if (d / Math.max(dt, 0.5) > limit) add('fast', `${u.id} ${hm(a.m)}`, [u.id], `${Math.round(d)} m in ${dt} min, ${hm(a.m)} → ${hm(c.m)}`);
       if (a.state === 'formed' && d > limits.formedM) add('formed', `${u.id} ${hm(a.m)}`, [u.id], `formed at ${hm(a.m)}, yet ${Math.round(d)} m off at ${hm(c.m)}`);
     }

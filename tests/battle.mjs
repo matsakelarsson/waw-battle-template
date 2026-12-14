@@ -305,3 +305,26 @@ test('a unit can go over to another side at a point of its track', async () => {
   u.track[0].side = 'nobody';
   assert.ok(compileBattle(b).errors.some((e) => /side nobody is not one of the sides/.test(e)));
 });
+
+test('a battle across the 180° meridian writes longitudes on past it, and they lie where they should', () => {
+  const b = {
+    id: 'x', name: 'X', start: '1942-06-04T09:00', end: '1942-06-04T10:00', view: { center: [-179.5, 30], size_km: [200, 200] },
+    sides: [{ id: 'a', name: 'A', ink: 'blue' }, { id: 'b', name: 'B', ink: 'red' }],
+    units: [{ id: 'u', side: 'a', type: 'carrier', track: [{ t: '1942-06-04T09:00', at: [-180.5, 30] }, { t: '1942-06-04T10:00', at: [-179.5, 30] }] }],
+    moments: [{ t: '1942-06-04T09:00', title: 'T', body: ['x'] }], sources: [{ title: 's' }],
+  };
+  const { battle, errors } = compileBattle(b);
+  assert.deepEqual(errors, []);
+  const x = battle.units[0].track[0].at[0];
+  assert.ok(Math.abs(x + 96400) < 200, `179.5° E lies 96 km west of 179.5° W at 30° N, not ${x}`);
+  b.units[0].track[0].at = [-361, 30];
+  assert.ok(compileBattle(b).errors.some((e) => /expected \[lon, lat\]/.test(e)));
+});
+
+test('carriers and submarines are ships; runways and islands are features', async () => {
+  const { UNIT_TYPES, TERRAIN_KINDS } = await import('../site/lists.js');
+  assert.equal(UNIT_TYPES.carrier.kind, 'ship');
+  assert.equal(UNIT_TYPES.submarine.kind, 'ship');
+  assert.deepEqual(TERRAIN_KINDS.runway, ['line']);
+  assert.deepEqual(TERRAIN_KINDS.island, ['label']);
+});

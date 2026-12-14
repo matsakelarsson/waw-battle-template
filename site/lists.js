@@ -22,6 +22,8 @@ export const UNIT_TYPES = {
   armour: { kind: 'land', glyph: 'oval', frontage: 300, depth: 200 },
   headquarters: { kind: 'land', glyph: 'flag', frontage: 40, depth: 40 },
   ship: { kind: 'ship', glyph: 'hull', frontage: 15, depth: 55 },
+  carrier: { kind: 'ship', glyph: 'deck', frontage: 30, depth: 250 },
+  submarine: { kind: 'ship', glyph: 'submarine', frontage: 8, depth: 95 },
   galley: { kind: 'ship', glyph: 'hull', frontage: 6, depth: 40 },
   'landing-craft': { kind: 'ship', glyph: 'hull', frontage: 9, depth: 50 },
   aircraft: { kind: 'air', glyph: 'plane', frontage: 30, depth: 30 },
@@ -53,8 +55,8 @@ export const PERSON_EVENTS = ['wounded', 'killed', 'captured', 'command', 'arriv
  */
 export const TERRAIN_KINDS = {
   woods: ['area'], village: ['area'], town: ['area'], building: ['area'], block: ['area'], square: ['area'], fields: ['area'], marsh: ['area'], water: ['area'], shoal: ['area'],
-  road: ['line'], track: ['line'], railway: ['line'], street: ['line'], ditch: ['line'], stream: ['line'], river: ['line'], depth: ['line'], wall: ['line'], moat: ['line'], hedge: ['line'], fence: ['line'], earthwork: ['line'],
-  hill: ['label', 'line'], windmill: ['point'], strongpoint: ['point'], battery: ['point'], beach: ['label'], cape: ['label'], sector: ['label'], church: ['point', 'area'], castle: ['point', 'area'], monument: ['point'], gate: ['point'],
+  road: ['line'], track: ['line'], railway: ['line'], runway: ['line'], street: ['line'], ditch: ['line'], stream: ['line'], river: ['line'], depth: ['line'], wall: ['line'], moat: ['line'], hedge: ['line'], fence: ['line'], earthwork: ['line'],
+  hill: ['label', 'line'], windmill: ['point'], strongpoint: ['point'], battery: ['point'], beach: ['label'], cape: ['label'], island: ['label'], sector: ['label'], church: ['point', 'area'], castle: ['point', 'area'], monument: ['point'], gate: ['point'],
 };
 
 /** A fence (rail or board) is drawn and labelled only when the map is closer in than this, in pixels per metre: a field's many fences would hide the ground further out. */

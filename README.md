@@ -18,7 +18,8 @@ What a battle site shows:
 - **The units**, to scale: blocks in their side's colour, frontage across and
   depth along the way they face, with a NATO-style mark for the arm (a cross
   for foot, a slash for horse, a dot for guns) and their size above; ships as
-  hulls, aircraft as planes. Engaged units are hatched (ships flash along their broadsides), routed ones broken up,
+  hulls (a carrier as its flight deck and island, a submarine as a slim hull),
+  aircraft as planes. Engaged units are hatched (ships flash along their broadsides), routed ones broken up,
   destroyed ones left as an outline, captured ones pale with a cross; one gone from the field (marched off,
   or aboard ship) is no longer drawn. Where a unit went in the last half hour
   trails behind it, with chevrons while it moves.
@@ -64,6 +65,9 @@ node tools/probe.mjs --phone '#/t/10:00' shot.png   # a screenshot in a headless
 
 Words follow World at War's glossary. Times are local clock times,
 `"YYYY-MM-DDTHH:MM"`, all between `start` and `end`; places are `[lon, lat]`.
+A battle across the 180° meridian writes the longitudes past it on from the
+view's side, as continuous values: beside Midway (177° W), 179.5° E is
+`-180.5`.
 The build rejects a key not listed below (`site/lists.js`, `KEYS`), so a
 misspelt one, or one where it does nothing, does not go unnoticed.
 A year before 1 has a minus sign and no year 0, as in World at War:
@@ -89,7 +93,9 @@ are Julian, as historians give them, later ones Gregorian.
   with `gate`s, a `moat`, and a `castle` and `church` (polygon or point).
   At sea, a `depth` line joins places of one depth (named for it, "20
   fathoms") and a `shoal` is a bank or reef, drawn paler than the sea; a
-  `cape` is a headland's name at its `label`.
+  `cape` is a headland's name at its `label`, an `island` an island's (or
+  an atoll's) name at its point, drawn upright like a town's. A `runway` is a
+  paved strip, a line `width_m` wide (45 by default).
   `from` and `until` (times) show a feature only for part of the battle (a
   village set on fire). Roads and tracks are shaded with the relief, and where
   they climb 5 % or more (on the ground as estimated, from the elevation grid

@@ -68,6 +68,15 @@ test('allies are friends; aircraft fly fast and over anything; ships keep to 700
   assert.deepEqual(checkTracks(sail).findings.map((f) => f.kind), []);
   sail.units[1].track[1].at = [28.2 + 2500 / 56800, 59.38];
   assert.ok(checkTracks(sail).findings.some((f) => f.kind === 'fast'));
+  // A warship of 1942 makes 30 knots and more (1,000 m a minute), not 40.
+  const steam = structuredClone(sail);
+  for (const u of steam.units) for (const p of u.track) p.t = p.t.replace('1700-11-30', '1942-06-04').replace('1700-12-01', '1942-06-05');
+  Object.assign(steam, { start: '1942-06-04T22:00', end: '1942-06-05T02:00' });
+  steam.people[0].events[0].t = '1942-06-05T01:00';
+  steam.units[1].track[1].at = [28.2 + 3000 / 56800, 59.38];
+  assert.ok(!checkTracks(steam).findings.some((f) => f.kind === 'fast'));
+  steam.units[1].track[1].at = [28.2 + 3600 / 56800, 59.38];
+  assert.ok(checkTracks(steam).findings.some((f) => f.kind === 'fast'));
 });
 
 test('a unit that goes over to the other side is checked as its new side from then on', () => {

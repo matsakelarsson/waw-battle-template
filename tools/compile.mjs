@@ -33,7 +33,10 @@ function thin(pts, tol) {
   }
   return pts.filter((_, i) => keep[i]);
 }
-const isLonLat = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && Math.abs(p[0]) <= 180 && Math.abs(p[1]) <= 90;
+// A battle across the 180° meridian writes the longitudes past it on from the
+// view's side, as continuous values (179.5° E is -180.5 beside Midway), so
+// they are allowed up to 360° either way.
+const isLonLat = (p) => Array.isArray(p) && p.length === 2 && p.every(Number.isFinite) && Math.abs(p[0]) <= 360 && Math.abs(p[1]) <= 90;
 const ID = /^[a-z0-9][a-z0-9-]*$/;
 
 /**

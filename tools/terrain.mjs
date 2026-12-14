@@ -55,8 +55,12 @@ const halfW = (wKm * 1000 * (1 + 2 * MX)) / 2, halfH = (hKm * 1000 * (1 + 2 * MY
 const bbox = [lon0 - halfW / kx, lat0 - halfH / ky, lon0 + halfW / kx, lat0 + halfH / ky].map((n) => Math.round(n * 1e5) / 1e5);
 const W = Math.round((2 * halfW) / RES), H = Math.round((2 * halfH) / RES);
 
-// The 1° tiles the area touches.
+// The 1° tiles the area touches. Across the 180° meridian the battle's
+// longitudes run on past it (-180.5 for 179.5° E): a tile is named for its
+// longitude brought back within ±180, and placed where the battle's run.
+const wrap = (lon) => ((((lon + 180) % 360) + 360) % 360) - 180;
 const tileName = (lat, lon) => {
+  lon = wrap(lon);
   const ns = lat >= 0 ? 'N' : 'S', ew = lon >= 0 ? 'E' : 'W';
   return `Copernicus_DSM_COG_10_${ns}${String(Math.abs(lat)).padStart(2, '0')}_00_${ew}${String(Math.abs(lon)).padStart(3, '0')}_00_DEM`;
 };
@@ -77,8 +81,8 @@ for (let lat = Math.floor(bbox[1]); lat <= Math.floor(bbox[3]); lat++) {
       await pipeline(Readable.fromWeb(res.body), createWriteStream(file));
     }
     const image = await (await fromFile(file)).getImage();
-    const [w, s, e, n] = image.getBoundingBox();
-    tiles.push({ image, w, s, e, n, width: image.getWidth(), height: image.getHeight() });
+    const [w, s, e, n] = image.getBoundingBox(), shift = lon - wrap(lon);
+    tiles.push({ image, w: w + shift, s, e: e + shift, n, width: image.getWidth(), height: image.getHeight() });
   }
 }
 

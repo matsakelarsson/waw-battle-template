@@ -1,8 +1,9 @@
 // Units on the battlefield. A body of troops is a block in its side's ink,
 // drawn to scale (its frontage across, its depth along the way it faces) and
 // never smaller than can be seen, with a NATO-style mark on it for its type
-// and its size above. A ship is a hull pointing along its course, with a wake;
-// aircraft are a plane. What a unit is doing shows in how it is drawn: hatched
+// and its size above. A ship is a hull pointing along its course, with a wake
+// (a carrier its flight deck and island, a submarine a slim hull); aircraft
+// are a plane. What a unit is doing shows in how it is drawn: hatched
 // while engaged (a ship flashing along its broadsides), broken and fading when
 // routed, an outline when destroyed, pale with a cross when captured, and not
 // at all once gone from the field.
@@ -153,8 +154,23 @@ function drawUnit(ctx, p, col, color, focused, m) {
     }
   } else if (kind === 'ship') {
     ctx.fillStyle = color; ctx.strokeStyle = col.surface; ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.moveTo(0, -d / 2); ctx.quadraticCurveTo(w / 2, -d / 6, w / 2, d / 2); ctx.lineTo(-w / 2, d / 2); ctx.quadraticCurveTo(-w / 2, -d / 6, 0, -d / 2); ctx.closePath();
+    const g = UNIT_TYPES[p.u.type].glyph;
+    ctx.beginPath();
+    if (g === 'deck') {
+      // A carrier: the long flat deck, square at the stern and narrowing to the bow.
+      ctx.moveTo(-w / 2, d / 2); ctx.lineTo(-w / 2, -d / 2 + w); ctx.lineTo(-w / 4, -d / 2); ctx.lineTo(w / 4, -d / 2); ctx.lineTo(w / 2, -d / 2 + w); ctx.lineTo(w / 2, d / 2); ctx.closePath();
+    } else if (g === 'submarine') {
+      // A submarine: a slim hull, round at both ends.
+      ctx.ellipse(0, 0, w / 2, d / 2, 0, 0, Math.PI * 2);
+    } else { ctx.moveTo(0, -d / 2); ctx.quadraticCurveTo(w / 2, -d / 6, w / 2, d / 2); ctx.lineTo(-w / 2, d / 2); ctx.quadraticCurveTo(-w / 2, -d / 6, 0, -d / 2); ctx.closePath(); }
     if (state !== 'destroyed') ctx.fill(); ctx.stroke();
+    if (g === 'deck' && state !== 'destroyed') {
+      // The deck's centre line, and the island on the starboard side.
+      ctx.globalAlpha *= 0.8; ctx.beginPath(); ctx.moveTo(0, -d / 2 + w * 0.8); ctx.lineTo(0, d / 2 - 2); ctx.stroke();
+      ctx.fillStyle = col.surface; ctx.fillRect(w / 2 - Math.max(1.5, w * 0.22), -d * 0.12, Math.max(1.5, w * 0.22), Math.max(3, d * 0.14));
+      ctx.fillStyle = color; ctx.globalAlpha = state === 'captured' ? 0.45 : 1;
+    }
+    if (g === 'submarine' && state !== 'destroyed') { ctx.fillStyle = col.surface; ctx.fillRect(-Math.max(1, w * 0.15), -d * 0.12, Math.max(2, w * 0.3), Math.max(3, d * 0.18)); ctx.fillStyle = color; }
     if (state === 'engaged') {
       // Broadsides: flashes along both sides that come and go with the minute.
       ctx.fillStyle = col.fire; const tick = Math.floor(m * 4);
@@ -172,7 +188,9 @@ function drawUnit(ctx, p, col, color, focused, m) {
     const k = Math.max(w, d) / 2;
     ctx.beginPath(); ctx.moveTo(0, -k); ctx.lineTo(k * 0.15, -k * 0.2); ctx.lineTo(k, k * 0.1); ctx.lineTo(k * 0.15, k * 0.15); ctx.lineTo(k * 0.12, k * 0.7); ctx.lineTo(k * 0.4, k);
     ctx.lineTo(-k * 0.4, k); ctx.lineTo(-k * 0.12, k * 0.7); ctx.lineTo(-k * 0.15, k * 0.15); ctx.lineTo(-k, k * 0.1); ctx.lineTo(-k * 0.15, -k * 0.2); ctx.closePath();
-    ctx.fill(); ctx.strokeStyle = col.surface; ctx.lineWidth = 1; ctx.stroke();
+    // Destroyed (shot down, ditched): an outline in the side's colour, as a ship is.
+    if (state !== 'destroyed') ctx.fill();
+    ctx.strokeStyle = state === 'destroyed' ? color : col.surface; ctx.lineWidth = 1; ctx.stroke();
   }
   if (state === 'captured') {
     // Taken: a cross over the pale block or hull.
@@ -227,6 +245,8 @@ export function unitAt(placed, [sx, sy]) {
 /** A key entry for a unit type: a small SVG of its block and mark. */
 export function typeSwatch(type) {
   const t = UNIT_TYPES[type], s = 'stroke="var(--surface)" stroke-width="1.2" fill="none"';
+  if (t.glyph === 'deck') return '<svg viewBox="0 0 26 16" aria-hidden="true"><path d="M1 4 L19 4 L25 6.5 L25 9.5 L19 12 L1 12Z" fill="var(--ink)"/><path d="M11 3 H16 V5 H11Z" fill="var(--surface)"/></svg>';
+  if (t.glyph === 'submarine') return '<svg viewBox="0 0 26 16" aria-hidden="true"><ellipse cx="13" cy="9" rx="12" ry="3" fill="var(--ink)"/><path d="M10 5 H14 V7 H10Z" fill="var(--ink)"/></svg>';
   if (t.kind === 'ship') return '<svg viewBox="0 0 26 16" aria-hidden="true"><path d="M2 8 Q6 2 24 4 L24 12 Q6 14 2 8Z" fill="var(--ink)"/></svg>';
   if (t.kind === 'air') return '<svg viewBox="0 0 26 16" aria-hidden="true"><path d="M13 1 L14.5 6 L24 8 L14.5 9 L14 13 L16 15 L10 15 L12 13 L11.5 9 L2 8 L11.5 6Z" fill="var(--ink)"/></svg>';
   const marks = {

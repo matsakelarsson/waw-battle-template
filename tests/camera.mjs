@@ -115,3 +115,11 @@ test('a tap is a tap, and a pinch never ends in one', () => {
   down(1, [300, 300]); down(2, [500, 300]); move(2, [520, 300]); up(2, [520, 300]); up(1, [300, 300]);
   assert.deepEqual(taps, [[101, 101]]);
 });
+
+test('the scale bar has a round length for a map of hundreds of kilometres', async () => {
+  const { scaleBar } = await import('../site/map.js');
+  assert.deepEqual(scaleBar({ scale: 0.1 }), { px: 100, label: '1 km' });
+  const far = scaleBar({ scale: 0.0012 });   // 600 km across a phone's 720 px
+  assert.equal(far.label, '100 km');
+  assert.ok(far.px > 60 && far.px < 170);
+});

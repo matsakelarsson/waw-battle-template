@@ -394,6 +394,11 @@ export function drawTerrain(ctx, cam, terrain, m, col, hillshadeImage, el) {
   };
   for (const [k, fs] of byWidth) { const [kind, w] = k.split('|'); if (kind === 'road') strokeAll(fs, +w + (far ? 1 : 2), col.roadEdge); }
   for (const [k, fs] of byWidth) { const [kind, w] = k.split('|'); strokeAll(fs, +w, col.road, kind === 'track' ? [5, 3] : []); }
+  // Runways: paved strips to their width, pale with a darker edge.
+  for (const f of terrain.features) if (f.kind === 'runway' && f.lines && visible(f) && onPicture(cam, f)) {
+    const w = px(f.width || 45, 1.6);
+    lines(f, w + 1, col.roadEdge); lines(f, w, col.road);
+  }
   // Railways as on a map of the time: a dark line broken by light dashes.
   for (const f of terrain.features) if (f.kind === 'railway' && f.lines && visible(f)) {
     const w = px(f.width || 5, far ? 1.6 : 2.4);
@@ -499,7 +504,7 @@ export function drawTerrainLabels(ctx, cam, terrain, m, col, which, taken = [], 
       if (HIDDEN_LABELS.has(f.kind) || f.named === false) continue;
       const place = f.kind === 'town' || f.kind === 'village';
       if ((which === 'places') !== place) continue;
-      const big = f.kind === 'town' || f.kind === 'hill' || f.kind === 'river' || f.kind === 'beach' || f.kind === 'depth' || f.kind === 'shoal' || f.kind === 'cape';
+      const big = f.kind === 'town' || f.kind === 'hill' || f.kind === 'river' || f.kind === 'beach' || f.kind === 'depth' || f.kind === 'shoal' || f.kind === 'cape' || f.kind === 'island';
       if (f.kind === 'sector' && cam.scale < 0.04) continue;   // a beach's sectors once its beach fills the map
       if (!big && cam.scale < 0.12 && f.kind !== 'village' && f.kind !== 'sector') continue;
       if (f.kind === 'village' && cam.scale < 0.025) continue;   // on a map of many kilometres, only the towns
@@ -509,9 +514,9 @@ export function drawTerrainLabels(ctx, cam, terrain, m, col, which, taken = [], 
     else if (f.at) at = T(f.at);
     else if (f.polygons) { const r = f.polygons[0], s = r.reduce((a, p) => [a[0] + p[0], a[1] + p[1]], [0, 0]); at = T([s[0] / r.length, s[1] / r.length]); }
     else { const l = f.lines[0]; at = T(l[Math.floor(l.length * (f.kind === 'road' ? 0.3 : 0.5))]); }   // a road's name out on the open road, not in a town
-    if (f.at && f.kind !== 'hill' && f.kind !== 'beach' && f.kind !== 'sector') at = [at[0], at[1] + 12];
+    if (f.at && f.kind !== 'hill' && f.kind !== 'beach' && f.kind !== 'sector' && f.kind !== 'island') at = [at[0], at[1] + 12];
     if (at[0] < -50 || at[0] > cam.w + 50 || at[1] < -20 || at[1] > cam.h + 20) continue;
-    const size = f.kind === 'beach' ? 16 : f.kind === 'town' ? 14 : f.kind === 'sector' ? 11 : 12, weight = f.kind === 'town' || f.kind === 'beach' ? 600 : 500;
+    const size = f.kind === 'beach' ? 16 : f.kind === 'town' || f.kind === 'island' ? 14 : f.kind === 'sector' ? 11 : 12, weight = f.kind === 'town' || f.kind === 'beach' || f.kind === 'island' ? 600 : 500;
     ctx.font = `${weight} ${size}px ${col.body}`;
     const tw = ctx.measureText(f.name).width, box = [at[0] - tw / 2 - 2, at[1] - 8, at[0] + tw / 2 + 2, at[1] + 8];
     if (!told && taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
@@ -520,7 +525,7 @@ export function drawTerrainLabels(ctx, cam, terrain, m, col, which, taken = [], 
     ctx.font = `${italic ? 'italic ' : ''}${weight} ${size}px ${italic ? col.display : col.body}`;
     ctx.strokeStyle = col.halo; ctx.lineWidth = 3; ctx.strokeText(f.name, at[0], at[1]);
     ctx.fillStyle = f.kind === 'stream' || f.kind === 'river' || f.kind === 'ditch' || f.kind === 'depth' || f.kind === 'shoal' ? col.river : col.muted;
-    if (f.kind === 'town' || f.kind === 'village' || f.kind === 'beach' || told) ctx.fillStyle = col.ink;
+    if (f.kind === 'town' || f.kind === 'village' || f.kind === 'beach' || f.kind === 'island' || told) ctx.fillStyle = col.ink;
     ctx.fillText(f.name, at[0], at[1]);
   }
 }
@@ -555,7 +560,7 @@ export function drawPlaceMark(ctx, cam, terrain, place, a, col) {
 /** A scale bar for the camera: a round length about 100 px long. */
 export function scaleBar(cam) {
   const target = 100 / cam.scale;
-  const nice = [50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000].find((n) => n >= target * 0.6) || 20000;
+  const nice = [50, 100, 200, 250, 500, 1000, 2000, 2500, 5000, 10000, 20000, 25000, 50000, 100000, 200000].find((n) => n >= target * 0.6) || 200000;
   return { px: nice * cam.scale, label: nice >= 1000 ? `${nice / 1000} km` : `${nice} m` };
 }
 
