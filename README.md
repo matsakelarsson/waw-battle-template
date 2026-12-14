@@ -166,7 +166,8 @@ are Julian, as historians give them, later ones Gregorian.
   sunrise to full day longest in winter. The low sun lights the field from
   where it stands, less through haze.
   Gun smoke needs no data: it rises wherever a unit that fires is `engaged`,
-  in battles from 1300 on (guns came to European battle in the 14th century).
+  cannon (`artillery`, `ship`) from 1300 and every unit that fires from 1450
+  (handguns were too few before then to smoke a battle).
 - `notes`: paragraphs; `sources`: `[{ title, url }]`.
 
 `npm run build` stops on errors (a unit on an unknown side, a track out of

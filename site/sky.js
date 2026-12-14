@@ -2,7 +2,7 @@
 // setting, haze, the smoke of the guns and of anything burning. All of it
 // follows from the minute shown, so the dial can be turned either way and the
 // smoke is always the same at the same minute. Gun smoke rises wherever a unit
-// that fires is engaged, in battles from 1300 on; the light follows the height
+// that fires is engaged: cannon from 1300, handguns from 1450; the light follows the height
 // of the sun, worked out from the date and place; the weather (battle.yaml
 // "weather") gives haze over the day, how much cloud let the sun through, the
 // wind if it is known, and fires.
@@ -14,9 +14,17 @@ const LIFE = 55;         // minutes a puff of gun smoke lasts
 const FIRE_LIFE = 45;    // and a puff from a fire
 const PALL = 90;         // minutes the pall over long fighting lingers
 const FIRST_GUNS = 1300; // no gun smoke in battles older than this: guns came to European battle in the 14th century
+const HAND_GUNS = 1450;  // before this only cannon fire: handguns were too few to smoke a battle (none at Agincourt)
 
+/** How much smoke a unit of this battle's year makes when engaged (0: none). */
+const firing = (battle, u) => {
+  const year = parseInt(battle.day, 10);
+  if (year < FIRST_GUNS) return 0;
+  if (year < HAND_GUNS && u.type !== 'artillery' && u.type !== 'ship') return 0;
+  return FIRING[u.type] || 0;
+};
 /** Whether the battle was fought with guns, and so has gun smoke. */
-export const hasGuns = (battle) => parseInt(battle.day, 10) >= FIRST_GUNS;
+export const hasGuns = (battle) => battle.units.some((u) => firing(battle, u) > 0);
 
 // A soft round puff, drawn once per colour.
 const sprites = new Map();
@@ -115,7 +123,7 @@ function paintSmoke(ctx, cam, battle, m, col, LOW) {
   // Lützen, the King lost his way): one every 5 minutes a unit is engaged,
   // cavalry with its pistols and carbines included.
   for (const u of guns ? battle.units : []) {
-    const fire = FIRING[u.type];
+    const fire = firing(battle, u);
     if (!fire) continue;
     const sp = engagedSpans(u);
     if (!sp.some(([a, b]) => a <= m && b > m - PALL)) continue;
@@ -134,7 +142,7 @@ function paintSmoke(ctx, cam, battle, m, col, LOW) {
   // Gun smoke: puffs along the front of every unit that fires, while engaged,
   // growing and thinning as they drift.
   for (const u of guns ? battle.units : []) {
-    const fire = FIRING[u.type];
+    const fire = firing(battle, u);
     if (!fire) continue;
     const sp = engagedSpans(u);
     if (!sp.some(([a, b]) => a <= m && b > m - LIFE)) continue;
