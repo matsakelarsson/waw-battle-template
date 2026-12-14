@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Questions and ideas
+    url: https://github.com/matsakelarsson/{{repo}}/discussions
+    about: Ask about the battle, or suggest something it should show.
+  - name: The war around it, on the World at War map
+    url: https://github.com/matsakelarsson/world-at-war/issues/new/choose
+    about: Corrections to the war's steps, borders and dates belong in World at War.
+  - name: Security problem
+    url: https://github.com/matsakelarsson/{{repo}}/security/advisories/new
+    about: Please report it privately, not as an issue.

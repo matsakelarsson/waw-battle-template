@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: A battle's units, moments or ground
+    url: https://github.com/matsakelarsson/world-at-war/blob/main/content/battles.yaml
+    about: Corrections to one battle go to its own repository, waw-battle-<id>; this list names them.
+  - name: Questions and ideas
+    url: https://github.com/matsakelarsson/waw-battle-template/discussions
+    about: Ask about how the battle sites work, or suggest something they should show.
+  - name: Security problem
+    url: https://github.com/matsakelarsson/waw-battle-template/security/advisories/new
+    about: Please report it privately, not as an issue.

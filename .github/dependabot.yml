@@ -1,0 +1,20 @@
+# Keep the Actions and npm packages up to date, here only: the battles get
+# the template's workflow and package files from tools/sync.mjs, and a
+# Dependabot pull request in a battle would fail its template check.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      npm:
+        patterns: ["*"]

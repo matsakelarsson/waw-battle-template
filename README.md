@@ -62,7 +62,9 @@ node tools/probe.mjs --phone '#/t/10:00' shot.png   # a screenshot in a headless
 | `tools/deploy-watch.mjs` | After a push: watches the Pages run of that commit and checks the live site is this battle; `--all` watches every battle at once |
 | `tools/research/` | What a battle's research scripts share: `assemble.mjs`, `tracks.mjs`, `grid.mjs`, `features.mjs`, `fetch.sh` (BATTLES.md, "Research") |
 | `research/` | In a battle repository: what was measured or fetched to draw it (way IDs, the points a period map was fitted on, scripts), so a later check starts from it |
-| `.github/workflows/pages.yml` | Tests, builds, checks the tracks (in a battle with `research/check-allow.txt`) and deploys to GitHub Pages on every push to `main` |
+| `.github/workflows/pages.yml` | Tests, builds, checks the tracks (in a battle with `research/check-allow.txt`) and deploys to GitHub Pages on every push to `main`; on a battle's pull request also checks the files copied from the template are unchanged. Its `build` job must pass before a pull request is merged |
+| `community/` | Each battle's CONTRIBUTING, code of conduct, security policy, issue forms and pull request template, which `tools/sync.mjs` writes with the battle's name filled in |
+| `tools/repo-settings.mjs` | Applies the GitHub settings every battle shares (branch ruleset, squash merges, Actions allowlist, Discussions, security reporting) to one repository, or `--all`; BATTLES.md, "Repository settings" |
 
 ## battle.yaml
 
@@ -232,6 +234,13 @@ name it in `elevation`. Its file stays out of git; `terrain/` is committed.
 Elevation by default: Copernicus GLO-30 digital surface model, © DLR e.V. 2010–2014 and
 © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the
 European Union and ESA; all rights reserved.
+
+## Contributing
+
+Changes to how every battle is drawn, built or checked come here
+([CONTRIBUTING.md](CONTRIBUTING.md)); changes to one battle go to its own
+repository. Everyone follows the [code of conduct](CODE_OF_CONDUCT.md), and
+security problems are reported privately ([SECURITY.md](SECURITY.md)).
 
 ## Licence
 

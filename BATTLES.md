@@ -63,6 +63,9 @@ for whoever makes the next one.
    watches the run of the commit just pushed (a new repository's first run
    is the template's own commit, and shows the sample battle) and checks the
    live `data/battle.json` is this battle's.
+   Then `GH_TOKEN=$(gh auth token --user matsakelarsson) node tools/repo-settings.mjs waw-battle-<id>`
+   (below, "Repository settings"), and give the repository a description:
+   "The Battle of …, <date>, minute by minute: part of World at War".
 5. In World at War, add the battle to `content/battles.yaml` (its
    CONTENT_GUIDE, "Battles"), build, and push.
 
@@ -86,6 +89,29 @@ then leave out neither a template change not yet synced nor a synced file
 not yet added. A template
 change that touches the build output (`terrain.json`'s format, say) may also
 need `node tools/terrain.mjs` in each battle; the README says when.
+
+## Repository settings
+
+Every battle repository, and the template, has the same settings, which
+`tools/repo-settings.mjs` applies (its header lists them; run it with the
+owner's token, as in "Making a battle"). In short: `main` takes changes by
+pull request with the Pages workflow's `build` job passing, squash-merged;
+the admin role bypasses that, so the owner's pushes and `sync.mjs --commit`
+still go straight to `main`. Only GitHub's own actions run. Issues and
+Discussions are on, the wiki is off.
+
+Each battle takes its own reports: `sync.mjs` writes its CONTRIBUTING,
+code of conduct, security policy, issue forms (correction, bug) and pull
+request template from `community/`, with the battle's repository and name
+filled in, and `--check` checks them like the rest. On a battle's pull
+request the workflow checks out the template's `main` and runs its
+`sync.mjs --check`, so a change to the shared code made in a battle fails:
+it belongs here. Sync the template into the battles before a pull request
+to one of them is merged, or it fails on the template's newer files.
+
+Dependabot and CodeQL run in the template only. A battle's workflow and
+packages come from the template, so a Dependabot pull request there would
+fail the check, and CodeQL would scan the same code sixteen times.
 
 ## Checking the tracks
 

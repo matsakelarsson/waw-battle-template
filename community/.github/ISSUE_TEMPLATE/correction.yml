@@ -1,0 +1,32 @@
+name: Correction
+description: A unit, ship or person in the wrong place or at the wrong time, wrong ground, or a wrong fact
+title: "Correction: "
+labels: [correction]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Link to the moment
+      description: Copy the address bar at the time it is wrong, for example https://matsakelarsson.github.io/{{repo}}/#/t/10:25
+    validations:
+      required: true
+  - type: textarea
+    id: wrong
+    attributes:
+      label: What is wrong
+      description: Name the unit, ship, person or feature as the site does.
+    validations:
+      required: true
+  - type: textarea
+    id: right
+    attributes:
+      label: What it should be
+    validations:
+      required: true
+  - type: textarea
+    id: sources
+    attributes:
+      label: Sources
+      description: At least one source a reader can open, such as a book with page numbers, an article, or a period map. Where sources disagree, say which and why you prefer one.
+    validations:
+      required: true
