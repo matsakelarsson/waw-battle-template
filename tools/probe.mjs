@@ -38,6 +38,12 @@ const BROWSERS = [process.env.BROWSER, '/Applications/Brave Browser.app/Contents
 const PHONE = { width: 390, height: 844, mobile: true }, DESKTOP = { width: 1300, height: 850, mobile: false };
 /** A call the browser has not answered in this long fails, so a hung browser cannot hang a run. */
 const CALL_TIMEOUT = 60e3;
+/**
+ * A browser that has not opened its DevTools port in this long fails. The first
+ * start on a fresh CI runner reads the browser's files from a cold disk: it took
+ * up to 36 s there, and under 1 s once they had been read.
+ */
+const START_TIMEOUT = 90e3;
 // Keys by name, with the codes a page's keydown handlers read; Enter types a return.
 const KEYS = { Enter: 13, Escape: 27, Tab: 9, Backspace: 8, Delete: 46, Space: 32, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, PageUp: 33, PageDown: 34, Home: 36, End: 35 };
 
@@ -78,12 +84,12 @@ export async function openPage({ phone = false } = {}) {
   };
   try {
     let port;
-    for (let i = 0; i < 100 && !port; i++) {
+    for (const end = Date.now() + START_TIMEOUT; !port && Date.now() < end;) {
       await sleep(200);
       if (child.exitCode !== null) throw new Error(`${exe} exited (${child.exitCode})`);
       try { port = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').split('\n')[0].trim(); } catch {}
     }
-    if (!port) throw new Error('the browser did not start');
+    if (!port) throw new Error(`the browser did not start in ${START_TIMEOUT / 1000} s`);
     const targets = await fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json());
     ws = new WebSocket(targets.find((t) => t.type === 'page').webSocketDebuggerUrl);
     await new Promise((r, j) => { ws.onopen = r; ws.onerror = () => j(new Error('could not connect to the browser')); });
